@@ -148,7 +148,7 @@ fdr:
   estimand: "daily cross-sectional Spearman IC"
   null: "stationary block bootstrap (Politis-Romano), recentred"
   block_length_days: 21
-  n_samples: 1000
+  n_samples: 20000
   q: 0.10
   methods: ["BH", "BHY"]
   search_adjusted: ["enlarged m'=57 (p=1 for untestable dropped hypotheses)", "Harvey-Liu-Zhu |t|>3"]
@@ -297,6 +297,22 @@ changes_from_v3:
       results/exploratory_window_log.json (window, spec version, timestamp,
       reason). run_holdout.py refuses a window that reaches the forward holdout
       unless a reason is given.
+  fdr_bootstrap_draws:
+    what: >
+      The FDR stage's stationary block bootstrap uses B = 20,000 draws (v3:
+      1,000), drawn by a vectorised implementation of the same Politis-Romano
+      resampling law (src/fdr/run_fdr.stationary_bootstrap_means).
+    why: >
+      The smallest attainable bootstrap p is 1/(B+1). At B = 1000 that is
+      0.000999, above the BHY rank-1 cutoff q/(m c(m)) = 0.10/(30 x 3.995) =
+      0.00083, so BHY could reject a feature only when at least two shared the
+      floor. In the walk-forward selection (R1-7a) this emptied the BHY set in
+      2015-2020, which is a resolution artefact, not a finding; at B = 20,000
+      BHY selects 1 to 3 features in every year. On the full in-sample window
+      the BH set is unchanged and the BHY count is decided by corr_XLE, whose
+      p lies at the BHY cutoff, so it is reported with its Monte Carlo
+      standard error.
+    code: "src/fdr/run_fdr.py (N_BOOTSTRAP); every FDR, placebo, embargo, with-intercept, anatomy and walk-forward selection stage imports it"
   fdr_pins: >
     config/expected_fdr_counts.json now pins the v4 counts (taken from a
     standalone run_fdr.py on the rebuilt panel). The v3 counts (Track A 14/13,

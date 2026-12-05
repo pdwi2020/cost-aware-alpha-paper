@@ -53,7 +53,11 @@ OUT_REGIME    = proc(ROOT, "fdr_regime.parquet")
 
 FDR_Q              = 0.10
 BLOCK_LENGTH_DAYS  = 21
-N_BOOTSTRAP        = 1000
+# 20,000 draws: the smallest attainable p is 1/(B+1). At B = 1000 that floor
+# (0.000999) sat above the BHY rank-1 cutoff q/(m*c(m)) = 0.00083 (m = 30), so
+# BHY could not reject a feature on its own however strong it was, and counts
+# near the BH/BHY cutoffs moved with the Monte Carlo draw (spec v4).
+N_BOOTSTRAP        = 20000
 MIN_NAMES          = 20
 VIX_CALM_THRESH    = 20.0   # used for regime_vix label
 BOOTSTRAP_SEED     = 42
@@ -130,6 +134,42 @@ def daily_cross_sectional_ic(
     return pd.Series(records).sort_index()
 
 
+def stationary_bootstrap_means(
+    vals: np.ndarray,
+    block_len: int,
+    n: int,
+    seed: int,
+    chunk: int = 1000,
+) -> np.ndarray:
+    """Means of ``n`` Politis-Romano stationary-bootstrap resamples of ``vals``.
+
+    Each resample has length T = len(vals). Position 0 starts a block at a
+    uniform index; every later position starts a new block with probability
+    1/block_len (so block lengths are geometric with mean ``block_len``) and
+    otherwise continues the current block, wrapping circularly. Vectorised over
+    draws and positions: for each position, the index is the start drawn at the
+    most recent block start plus the distance travelled since it, mod T.
+    """
+    rng = np.random.default_rng(seed)
+    out = np.empty(n)
+    for c0 in range(0, n, chunk):
+        m = min(chunk, n - c0)
+        idx = stationary_bootstrap_indices(len(vals), block_len, m, rng)
+        out[c0:c0 + m] = vals[idx].mean(axis=1)
+    return out
+
+
+def stationary_bootstrap_indices(T: int, block_len: int, m: int,
+                                 rng: np.random.Generator) -> np.ndarray:
+    """(m, T) resample indices; the law is described in ``stationary_bootstrap_means``."""
+    pos = np.arange(T)
+    new_block = rng.random((m, T)) < 1.0 / block_len
+    new_block[:, 0] = True
+    starts = rng.integers(0, T, size=(m, T))
+    last = np.maximum.accumulate(np.where(new_block, pos, 0), axis=1)
+    return (np.take_along_axis(starts, last, axis=1) + (pos - last)) % T
+
+
 def stationary_bootstrap_pvalue(
     ic_series: pd.Series,
     block_len: int = BLOCK_LENGTH_DAYS,
@@ -177,20 +217,7 @@ def stationary_bootstrap_pvalue(
     std_ic = float(np.std(vals, ddof=1))
     t_stat = ic_bar / (std_ic / np.sqrt(T)) if std_ic > 1e-10 else float("nan")
 
-    rng = np.random.default_rng(seed)
-    p_geo = 1.0 / block_len   # geometric parameter
-
-    boot_means = np.empty(n)
-    for b in range(n):
-        # Draw geometric block lengths until we have >= T observations.
-        sample = []
-        while len(sample) < T:
-            # Geometric block length (at least 1)
-            blen = int(np.clip(rng.geometric(p_geo), 1, T))
-            start = int(rng.integers(0, T))
-            for k in range(blen):
-                sample.append(vals[(start + k) % T])
-        boot_means[b] = np.mean(sample[:T])
+    boot_means = stationary_bootstrap_means(vals, block_len, n, seed)
 
     # Two-sided bootstrap p-value for H0: E[IC] = 0, via the RECENTERED (null)
     # bootstrap distribution. The resampled means are centered at the observed
