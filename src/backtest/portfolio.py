@@ -128,6 +128,7 @@ def build_positions_screen0(
     sim: "PortfolioSimulator",
     rebal_freq: int,
     lag: int = 1,
+    flat_dates: Optional[pd.DatetimeIndex] = None,
 ) -> pd.DataFrame:
     """Build positions under the Screen 0 rule the specification actually states.
 
@@ -152,7 +153,8 @@ def build_positions_screen0(
             "panel with build_features.py rather than proceeding."
         )
     masked = mask_signal_screen0(signal, feat_df)
-    positions = sim.signal_to_positions(masked, lag=lag, rebal_freq=rebal_freq)
+    positions = sim.signal_to_positions(masked, lag=lag, rebal_freq=rebal_freq,
+                                        flat_dates=flat_dates)
     return apply_s0_daily_exit(positions, feat_df)
 
 
@@ -261,6 +263,7 @@ class PortfolioSimulator:
         signals: pd.DataFrame,
         lag: int = 1,
         rebal_freq: int = 1,
+        flat_dates: Optional[pd.DatetimeIndex] = None,
     ) -> pd.DataFrame:
         """Convert signal scores to target portfolio weights.
 
@@ -273,6 +276,13 @@ class PortfolioSimulator:
             rebal_freq: Rebalancing frequency in days. 1 = daily (default),
                         5 = weekly, 21 = monthly. Between rebalance dates the
                         previous position is held unchanged.
+            flat_dates: Signal dates on which the book must hold cash, whatever
+                        the rebalance schedule (e.g. a selection rule admitted
+                        no feature that year). A NaN or constant signal row
+                        means "keep the previous position", so an absent
+                        signal cannot express "hold nothing"; this can. The
+                        held position is reset too, so the book stays flat
+                        until the next scheduled rebalance with a valid signal.
 
         Returns:
             (date × ticker) portfolio weights (signed fractions of AUM).
@@ -282,8 +292,15 @@ class PortfolioSimulator:
 
         last_w  = pd.Series(0.0, index=signals.columns)
         day_ctr = 0
+        flat = (pd.DatetimeIndex([]) if flat_dates is None
+                else pd.DatetimeIndex(flat_dates).intersection(dates))
 
         for d in dates:
+            if d in flat:
+                # weights row is already 0.0
+                last_w = pd.Series(0.0, index=signals.columns)
+                day_ctr += 1
+                continue
             if rebal_freq > 1 and day_ctr % rebal_freq != 0:
                 # Hold previous position
                 weights.loc[d, last_w.index] = last_w

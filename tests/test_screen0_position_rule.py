@@ -99,3 +99,40 @@ def test_missing_eligibility_column_is_an_error_not_a_warning():
     empty = pd.DataFrame({"something_else": [1.0]})
     with pytest.raises(ValueError, match="s0_eligible"):
         build_positions_screen0(signal, empty, _sim(), rebal_freq=5)
+
+
+class TestFlatDates:
+    """``flat_dates`` means cash, and no stale position survives the flat block.
+
+    A NaN signal row means "keep the previous position", so a year in which a
+    selection rule admits nothing must be passed as flat dates instead.
+    """
+
+    @pytest.mark.parametrize("rebal", [1, 5, 21])
+    def test_flat_block_holds_cash_and_does_not_resume_stale_weights(self, rebal):
+        signal, feat_df, _, _ = _panel(n_dates=90, n_tickers=40)
+        dates = signal.index
+        flat = dates[30:60]
+        sig = signal.copy()
+        sig.loc[flat] = np.nan
+        pos = build_positions_screen0(sig, feat_df, _sim(), rebal_freq=rebal,
+                                      flat_dates=flat)
+        # lag 1: the first flat signal date sets the next day's position
+        held_flat = pos.loc[dates[31:61]]
+        assert held_flat.abs().to_numpy().max() == pytest.approx(0.0)
+        # after the block the book is flat until a scheduled rebalance with a
+        # signal; it never resumes the pre-block weights
+        pre = pos.loc[dates[30]]
+        assert pre.abs().sum() > 0
+        after = pos.loc[dates[61:]]
+        stale = (after.sub(pre, axis=1).abs().sum(axis=1) < 1e-12) & (after.abs().sum(axis=1) > 0)
+        assert not stale.any()
+        assert after.abs().sum(axis=1).max() > 0
+
+    def test_no_flat_dates_is_unchanged(self):
+        signal, feat_df, _, _ = _panel(n_tickers=40)
+        a = build_positions_screen0(signal, feat_df, _sim(), rebal_freq=5)
+        assert a.abs().to_numpy().sum() > 0
+        b = build_positions_screen0(signal, feat_df, _sim(), rebal_freq=5,
+                                    flat_dates=pd.DatetimeIndex([]))
+        assert a.equals(b)

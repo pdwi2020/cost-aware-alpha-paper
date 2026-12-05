@@ -171,22 +171,31 @@ def build_feature_cube(feat_df: pd.DataFrame, features: list[str],
 
 
 def composite_signal(cube: dict[str, pd.DataFrame], weights_by_year: dict[int, pd.Series],
-                     dates: pd.DatetimeIndex) -> pd.DataFrame:
-    """Date x ticker composite: each date uses its calendar year's weights."""
-    pieces = []
+                     dates: pd.DatetimeIndex) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
+    """Date x ticker composite: each date uses its calendar year's weights.
+
+    Returns ``(signal, flat_dates)``. A year whose rule admits no feature (BHY on
+    a short IC history often rejects nothing) has no signal; its dates come back
+    as all-NaN rows and in ``flat_dates``, and the book holds cash for that year.
+    A NaN row alone would make the simulator keep the previous year's positions.
+    """
+    columns = next(iter(cube.values())).columns
+    pieces, flat = [], []
     for year, w in weights_by_year.items():
         yd = dates[dates.year == year]
         if len(yd) == 0:
             continue
         if w.empty:
-            raise ValueError(f"empty selection in {year}: the configuration would "
-                             "hold stale positions; handle explicitly")
+            pieces.append(pd.DataFrame(np.nan, index=yd, columns=columns))
+            flat.append(yd)
+            continue
         acc = None
         for f, wf in w.items():
             term = wf * cube[f].loc[yd]
             acc = term if acc is None else acc + term
         pieces.append(acc)
-    return pd.concat(pieces).sort_index()
+    flat_dates = flat[0].append(flat[1:]) if flat else pd.DatetimeIndex([])
+    return pd.concat(pieces).sort_index(), flat_dates.sort_values()
 
 
 # ---------------------------------------------------------------------------
@@ -213,11 +222,13 @@ def build_variant_books(name, weights_for, cube, feat_df, panel, sim_factory,
         key = (rule, weighting)
         if key not in sig_cache:
             sig_cache[key] = composite_signal(cube, weights_for(rule, weighting), dates)
-        book = books._run_book_pipeline(sig_cache[key], feat_df, panel, sim,
-                                        rebal, start, end)
+        signal, flat_dates = sig_cache[key]
+        book = books._run_book_pipeline(signal, feat_df, panel, sim,
+                                        rebal, start, end, flat_dates=flat_dates)
         cols.append(book["net_pnl"].rename(f"{rule}|{weighting}|{rebal}"))
         meta.append({"rule": rule, "weighting": weighting, "rebal": rebal,
-                     "is_deployed": (rule, weighting, rebal) == sp.DEPLOYED})
+                     "is_deployed": (rule, weighting, rebal) == sp.DEPLOYED,
+                     "n_flat_years": int(pd.DatetimeIndex(flat_dates).year.nunique())})
         log(f"    [{name}] {len(cols):2d}/54 {rule:<5s} {weighting:<5s} rebal={rebal:<2d}")
     return pd.concat(cols, axis=1), meta
 

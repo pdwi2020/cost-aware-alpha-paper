@@ -67,9 +67,15 @@ def _run_book_pipeline(
     end: str,
     spread_bps_matrix: pd.DataFrame | None = None,
     borrow_bps_matrix: pd.DataFrame | None = None,
+    flat_dates: pd.DatetimeIndex | None = None,
 ) -> pd.DataFrame:
-    """Apply Screen 0, form positions, simulate costs, and slice the result."""
-    positions = build_positions_screen0(raw_signal, feat_df, sim, rebal_freq)
+    """Apply Screen 0, form positions, simulate costs, and slice the result.
+
+    ``flat_dates``: signal dates on which the book holds cash (see
+    ``PortfolioSimulator.signal_to_positions``).
+    """
+    positions = build_positions_screen0(raw_signal, feat_df, sim, rebal_freq,
+                                        flat_dates=flat_dates)
 
     returns, sigma, adv = panel
     # Features with partial history (e.g. corr_XLC: the XLC sector ETF only

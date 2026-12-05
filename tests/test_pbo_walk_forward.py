@@ -132,7 +132,8 @@ class TestSignalAssembly:
         ref = generate_composite_signal(panel, w, "2014-12-15", "2015-01-30")
         cube = wf.build_feature_cube(panel, list(w.index), "2014-12-15", "2015-01-30")
         dates = next(iter(cube.values())).index
-        mine = wf.composite_signal(cube, {2014: w, 2015: w}, dates)
+        mine, flat = wf.composite_signal(cube, {2014: w, 2015: w}, dates)
+        assert len(flat) == 0
         a, b = ref.align(mine, join="outer")
         assert (a.isna() == b.isna()).all().all()
         assert np.allclose(a.fillna(0).values, b.fillna(0).values, atol=1e-12)
@@ -144,17 +145,20 @@ class TestSignalAssembly:
         wb = pd.Series({"f2": 1.0})
         cube = wf.build_feature_cube(panel, ["f1", "f2"], "2014-12-15", "2015-01-30")
         dates = next(iter(cube.values())).index
-        sig = wf.composite_signal(cube, {2014: wa, 2015: wb}, dates)
+        sig, _ = wf.composite_signal(cube, {2014: wa, 2015: wb}, dates)
         d14, d15 = pd.Timestamp("2014-12-22"), pd.Timestamp("2015-01-20")
         assert np.allclose(sig.loc[d14].dropna(), cube["f1"].loc[d14].dropna())
         assert np.allclose(sig.loc[d15].dropna(), cube["f2"].loc[d15].dropna())
 
-    def test_empty_selection_is_an_error_not_stale_positions(self, panel):
+    def test_empty_selection_year_is_returned_as_flat_dates(self, panel):
         cube = wf.build_feature_cube(panel, ["f1"], "2014-12-15", "2015-01-30")
         dates = next(iter(cube.values())).index
-        with pytest.raises(ValueError, match="empty selection"):
-            wf.composite_signal(cube, {2014: pd.Series({"f1": 1.0}),
-                                       2015: pd.Series(dtype=float)}, dates)
+        sig, flat = wf.composite_signal(cube, {2014: pd.Series({"f1": 1.0}),
+                                               2015: pd.Series(dtype=float)}, dates)
+        assert sig.index.equals(dates)
+        assert flat.equals(dates[dates.year == 2015])
+        assert sig.loc[flat].isna().all().all()
+        assert sig.loc[dates.year == 2014].notna().any().any()
 
 
 def test_year_weights_use_only_the_supplied_year_tables(daily_ic):
