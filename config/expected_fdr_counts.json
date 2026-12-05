@@ -43,6 +43,15 @@
     "vol_21d, ret_1d, vwap_dev}, BHY 4 (vol_21d drops); track_b BH 1 {vwap_dev}, BHY 0.",
     "The full chain re-derives them from the same code and seed (42), so a",
     "mismatch there is real drift, not an expected change.",
+    "Updated 2026-12-05 (same day), spec v4 fdr_bootstrap_draws: B 1000 -> 20,000.",
+    "  (6) At B = 1000 the smallest attainable p, 1/1001, exceeded the BHY rank-1",
+    "      cutoff 0.10/(30 x 3.995) = 0.00083, so BHY could not admit a lone",
+    "      strong feature. Same code path, vectorised resampling, seed 42",
+    "      (results/staging/fdr_b20000_standalone.log): track_a BH 5 (same set),",
+    "      BHY 4 -> 3 (corr_XLE, p = 0.0041, leaves; its p spans the BHY cutoff",
+    "      across seeds, see fdr.track_a.seed_stability.*); track_b BH 1 (same),",
+    "      BHY 0 -> 1 (vwap_dev, previously blocked by the p floor). Calm-regime",
+    "      track_a BH 4 -> 5 (vol_21d).",
     "Everything before this entry describes the v3 panel and is history.",
     "Source: results/staging/fdr_v3.log (2026-09-16), estimand = daily",
     "cross-sectional Spearman IC over Screen 0 eligible names, null = stationary",
@@ -52,10 +61,10 @@
   ],
   "track_a": {
     "bh_rejected": 5,
-    "bhy_rejected": 4
+    "bhy_rejected": 3
   },
   "track_b": {
     "bh_rejected": 1,
-    "bhy_rejected": 0
+    "bhy_rejected": 1
   }
 }

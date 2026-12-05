@@ -117,6 +117,7 @@ stage_script stage_b scripts/run_v3_stage_b.sh
 step tab_ta_fdr 300 python3 -u tools/gen_tab_ta_fdr.py
 # After TA-FDR: the case study also records the Screen 2 figures from it.
 step feature_anatomy 1800 python3 -u src/fdr/record_feature_anatomy.py
+step fdr_seed_stability 3600 python3 -u src/fdr/record_fdr_seed_stability.py
 # After the selection-path PBO (Stage B): the deflated Sharpe table and the
 # walk-forward variant of the PBO.
 step dsr 1800 python3 -u src/fdr/run_dsr.py

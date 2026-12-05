@@ -24,7 +24,7 @@ CHAIN_ORDER=(
   with_intercept_target with_intercept_fdr
   ta_fdr_v3_B2000 pbo_selection_path cost_scenarios_v3 signals_v3 backtest_is_v3
   sensitivity_v3 baselines_v3
-  tab_ta_fdr feature_anatomy dsr pbo_walk_forward
+  tab_ta_fdr feature_anatomy fdr_seed_stability dsr pbo_walk_forward
   excl_megacap_v3 regime_signal_v3 ablation_v3 ml_baseline_v3 mlp_baseline_v3
   conformal_v3
   holdout_locked holdout_exploratory holdout_exploratory_forward
