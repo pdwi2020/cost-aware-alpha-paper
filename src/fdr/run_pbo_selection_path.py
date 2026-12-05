@@ -32,8 +32,10 @@ Known limitation (stated in the paper, not hidden)
 The selection rules and SHAP weights are estimated on the FULL in-sample window
 before CSCV splits it, so every split's "in-sample" half contains information
 from the other half. This biases CSCV towards UNDERSTATING overfitting: the
-reported PBO is a lower bound. A nested version that re-estimates selection
-inside each split is prohibitively expensive (12,870 splits x 54 configs).
+reported PBO is a lower bound. A walk-forward version (selection re-estimated
+each year from earlier data only) is run by ``run_pbo_selection_path_wf.py``;
+re-estimating inside each of the 12,870 CSCV splits is prohibitively expensive
+(12,870 splits x 54 configs x ~10 s per book).
 
 Outputs
 -------
@@ -67,6 +69,7 @@ from src.backtest import books
 from src.backtest.portfolio import PortfolioSimulator
 import src.manifest as manifest
 from src.fdr.run_pbo_deployed import cscv_pbo, degradation_slope
+from src.fdr.dsr import deflated_sharpe  # the single DSR implementation
 
 FEAT_PATH = ROOT / "data" / "processed" / "features_all.parquet"
 OHLCV_PATH = ROOT / "data" / "processed" / "daily_ohlcv_v3.parquet"
@@ -202,49 +205,6 @@ def build_config_books(
 
 
 # ---------------------------------------------------------------------------
-# Deflated Sharpe with the ACTUAL trial count
-# ---------------------------------------------------------------------------
-
-def deflated_sharpe(returns: np.ndarray, n_trials: int) -> dict:
-    """DSR for one daily return series against a search of `n_trials`.
-
-    Uses the Bailey and Lopez de Prado (2014) expected maximum under the null,
-    with the observed skew and kurtosis in the Sharpe standard error.
-    """
-    from scipy import stats
-
-    r = np.asarray(returns, dtype=float)
-    r = r[np.isfinite(r)]
-    T = len(r)
-    sd = r.std(ddof=1)
-    if T < 30 or sd < 1e-15:
-        return {"dsr": float("nan"), "sr_ann": float("nan"), "T": T}
-
-    sr_daily = r.mean() / sd
-    skew = float(stats.skew(r))
-    kurt = float(stats.kurtosis(r, fisher=False))
-
-    gamma = 0.5772156649015329                       # Euler-Mascheroni
-    n = max(int(n_trials), 2)
-    e_max = (
-        (1 - gamma) * stats.norm.ppf(1 - 1.0 / n)
-        + gamma * stats.norm.ppf(1 - 1.0 / (n * np.e))
-    )                                                # expected max Sharpe (per-period units of 1)
-    se = np.sqrt((1 - skew * sr_daily + 0.25 * (kurt - 1) * sr_daily ** 2) / (T - 1))
-    dsr = float(stats.norm.cdf((sr_daily - e_max * se) / se)) if se > 0 else float("nan")
-
-    return {
-        "dsr": dsr,
-        "sr_ann": float(sr_daily * np.sqrt(252)),
-        "expected_max_sr_ann": float(e_max * se * np.sqrt(252)),
-        "T": int(T),
-        "n_trials": n,
-        "skew": skew,
-        "kurtosis": kurt,
-    }
-
-
-# ---------------------------------------------------------------------------
 # Driver
 # ---------------------------------------------------------------------------
 
@@ -376,6 +336,8 @@ def main(argv=None) -> dict:
             manifest.record(f"{ns}.deployed_dsr", float(dsr["dsr"]),
                             stage="pbo", track=args.track.split("_")[1].upper(),
                             meta={"sr_ann": dsr.get("sr_ann"), "T": dsr.get("T"),
+                                  "e_max_sr_ann": dsr.get("expected_max_sr_ann"),
+                                  "se_sr_ann": dsr.get("se_sr_ann"),
                                   "n_trials": int(v["n_configs"])})
 
     log(f"\nSaved -> {OUT_PATHS.relative_to(ROOT)}")

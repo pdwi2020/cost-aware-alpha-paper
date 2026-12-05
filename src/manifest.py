@@ -16,7 +16,9 @@ Keys are dot-namespaced: e.g. "oos.trackB.net_sharpe",
 "fdr.trackA.n_selected", "pbo.trackB.probability".
 
 Atomic write (tmp + os.replace) ensures the manifest is never corrupted
-by a partial write.
+by a partial write. ``record`` also holds an exclusive lock on a sidecar file
+for its whole read-modify-write, so two stages running at the same time cannot
+drop each other's keys (each would otherwise save the copy it loaded).
 
 Run as a module for a smoke test:
     python3 src/manifest.py
@@ -24,8 +26,10 @@ Run as a module for a smoke test:
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+from contextlib import contextmanager
 import subprocess
 import tempfile
 from datetime import datetime, timezone
@@ -37,6 +41,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 _MANIFEST_DIR = _ROOT / "results" / "manifest"
 _MANIFEST_FILE = _MANIFEST_DIR / "manifest.json"
 _SPEC_FILE = _ROOT / "config" / "spec.yaml"
+_LOCK_FILE = _MANIFEST_DIR / ".manifest.lock"
 
 
 # ── internal helpers ─────────────────────────────────────────────────────────
@@ -52,6 +57,18 @@ def _spec_hash() -> str:
         return result.stdout.strip()
     except Exception:
         return "uncommitted"
+
+
+@contextmanager
+def _locked():
+    """Hold an exclusive advisory lock across a manifest read-modify-write."""
+    _MANIFEST_DIR.mkdir(parents=True, exist_ok=True)
+    with open(_LOCK_FILE, "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def _load_raw() -> dict:
@@ -104,7 +121,6 @@ def record(
     track:    "A" or "B" (or None for stage-level metrics).
     meta:     Optional free-form metadata dict.
     """
-    data = _load_raw()
     entry = {
         "value": value,
         "stage": stage,
@@ -115,8 +131,10 @@ def record(
     }
     if meta:
         entry["meta"] = meta
-    data[key] = entry
-    _save_raw(data)
+    with _locked():
+        data = _load_raw()
+        data[key] = entry
+        _save_raw(data)
 
 
 def get(key: str, **filters: Any) -> Any:
@@ -181,9 +199,10 @@ if __name__ == "__main__":
     print(f"  load()[{TEST_KEY!r}]['spec_hash'] = {entry['spec_hash']!r}  [OK]")
 
     # Clean up dummy entry so it doesn't pollute generated_numbers.tex
-    data = load()
-    del data[TEST_KEY]
-    _save_raw(data)
+    with _locked():
+        data = load()
+        del data[TEST_KEY]
+        _save_raw(data)
     print(f"\nSmoke entry cleaned up from manifest.")
     print(f"Manifest now has {len(data)} entries.")
     print("\n=== PASSED ===")

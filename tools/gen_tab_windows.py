@@ -21,6 +21,9 @@ from src.manifest import get  # noqa: E402
 
 OUT_OOS = ROOT / "paper" / "tab_oos.tex"
 OUT_CAP = ROOT / "paper" / "tab_capacity.tex"
+OUT_CAP_ETA = ROOT / "paper" / "tab_capacity_eta.tex"
+OUT_INF = ROOT / "paper" / "tab_oos_inference.tex"
+IS_DAYS = 2267   # in-sample trading days, 2013-2021 (tab:oos)
 
 
 def need(key):
@@ -39,7 +42,8 @@ def windows_table() -> None:
         f"${need('backtest.track_a.is_net_sharpe_weekly'):+.3f}$ & "
         f"${need('backtest.track_a.is_net_annual_pct_weekly'):+.1f}$ & "
         f"${need('backtest.track_a.is_cost_drag_bps_weekly'):.0f}$ & "
-        f"${need('backtest.track_a.is_annual_turnover_weekly'):.1f}\\times$ \\\\"
+        f"${need('backtest.track_a.is_annual_turnover_weekly'):.1f}\\times$ & "
+        f"${need('backtest.track_a.is_mds_ann'):.2f}$ \\\\"
     )
     for label, stem, days in (
         ("Exploratory 2022--24  ", "window.exploratory_2022_2024.track_a", 753),
@@ -50,7 +54,8 @@ def windows_table() -> None:
             f"${need(f'{stem}.net_sharpe'):+.3f}$ & "
             f"${need(f'{stem}.net_annual_pct'):+.1f}$ & "
             f"${need(f'{stem}.cost_drag_bps'):.0f}$ & "
-            f"${need(f'{stem}.annual_turnover'):.1f}\\times$ \\\\"
+            f"${need(f'{stem}.annual_turnover'):.1f}\\times$ & "
+            f"${need(f'{stem}.mds_ann'):.2f}$ \\\\"
         )
     # The forward window is the single pre-committed touch, so it is set in bold.
     f_net = need("forward.track_a.net_sharpe")
@@ -61,7 +66,8 @@ def windows_table() -> None:
         f"$\\mathbf{{{f_net:+.3f}}}$ & "
         f"${need('forward.track_a.net_annual_pct'):+.1f}$ & "
         f"${need('forward.track_a.cost_drag_bps'):.0f}$ & "
-        f"${need('forward.track_a.annual_turnover'):.1f}\\times$ \\\\"
+        f"${need('forward.track_a.annual_turnover'):.1f}\\times$ & "
+        f"${need('forward.track_a.mds_ann'):.2f}$ \\\\"
     )
 
     nl = chr(10)
@@ -70,13 +76,15 @@ def windows_table() -> None:
 \\centering
 \\caption{{Track~A across every evaluation window, under the deployed
          configuration (weekly rebalancing, spread~$=3\\bps$, $\\eta=0.10$,
-         one cost model). The forward window is the single pre-committed
+         one cost model). MDS is the minimum detectable annualised Sharpe at 5\\% size
+         and 80\\% power, $(z_{{0.975}}+z_{{0.80}})\\sqrt{{252/T}}$ with $T$ the
+         number of trading days in the window. The forward window is the single pre-committed
          touch of Section~\\ref{{sec:forward}}.}}
 \\label{{tab:oos}}
 \\begin{{adjustbox}}{{max width=\\textwidth}}
-\\begin{{tabular}}{{lcccccc}}
+\\begin{{tabular}}{{lccccccc}}
 \\toprule
-Window & Days & Gross SR & Net SR & Ann.\\ Net\\% & Drag (bps/yr) & Turnover \\\\
+Window & Days & Gross SR & Net SR & Ann.\\ Net\\% & Drag (bps/yr) & Turnover & MDS \\\\
 \\midrule
 {nl.join(rows)}
 \\bottomrule
@@ -88,16 +96,25 @@ Window & Days & Gross SR & Net SR & Ann.\\ Net\\% & Drag (bps/yr) & Turnover \\\
 
 
 def capacity_table() -> None:
+    from src.backtest.cost_calibration import IMPACT_GRID
+
+    aums = (("\\$10M ", "10M"), ("\\$50M ", "50M"), ("\\$100M", "100M"), ("\\$500M", "500M"))
+    base = "backtest.track_a.capacity"
+    brw = "backtest.track_a.capacity_borrow"
     rows = []
-    for label, tag in (("\\$10M ", "aum_10M"), ("\\$50M ", "aum_50M"),
-                       ("\\$100M", "aum_100M"), ("\\$500M", "aum_500M")):
-        stem = f"backtest.track_a.capacity.{tag}"
-        net = need(f"{stem}.net_sharpe")
-        cell = f"$\\mathbf{{{net:+.3f}}}$" if tag == "aum_100M" else f"${net:+.3f}$"
+    for label, a in aums:
+        b0, b1 = f"{base}.aum_{a}", f"{brw}.aum_{a}"
+        net = need(f"{b0}.net_sharpe")
+        net_b = need(f"{b1}.net_sharpe")
+        bold = a == "100M"
+        cell = f"$\\mathbf{{{net:+.3f}}}$" if bold else f"${net:+.3f}$"
+        cell_b = f"$\\mathbf{{{net_b:+.3f}}}$" if bold else f"${net_b:+.3f}$"
         rows.append(
-            f"{label} & ${need(f'{stem}.gross_sharpe'):+.3f}$ & {cell} & "
-            f"${need(f'{stem}.net_annual') * 100:+.2f}$ & "
-            f"${need(f'{stem}.cost_drag_bps'):.0f}$ \\\\"
+            f"{label} & ${need(f'{b0}.gross_sharpe'):+.3f}$ & {cell} & "
+            f"${need(f'{b0}.spread_bps_yr'):.1f}$ & ${need(f'{b0}.impact_bps_yr'):.1f}$ & "
+            f"${need(f'{b0}.cost_drag_bps'):.1f}$ & "
+            f"${need(f'{b1}.borrow_bps_yr'):.1f}$ & ${need(f'{b1}.cost_drag_bps'):.1f}$ & "
+            f"{cell_b} \\\\"
         )
 
     nl = chr(10)
@@ -105,22 +122,125 @@ def capacity_table() -> None:
 \\begin{{table}}[t]
 \\centering
 \\caption{{Track~A IS net performance vs.\\ deployed capital
-         (weekly rebalancing, spread~$=3\\bps$, $\\eta=0.10$, 2013--2021).
-         Gross Sharpe and turnover are invariant to AUM; only the
-         size-dependent impact term changes. The deployed size is \\$100M.}}
+         (weekly rebalancing, 2013--2021). Left block: the base constants
+         (half-spread $3\\bps$, $\\eta=0.10$, no borrow cost); annual cost
+         drag in bps is split into half-spread, impact and total, and the
+         half-spread term does not change with AUM. Right block: the same
+         book with the tiered borrow schedule on ($25\\bps$ general
+         collateral, $300\\bps$ hard-to-borrow, {need(f'{brw}.pct_cells_htb'):.1f}\\% of
+         stock-days), adding the borrow term. Gross Sharpe and turnover are
+         invariant to AUM. The deployed size is \\$100M.}}
 \\label{{tab:capacity}}
-\\begin{{tabular}}{{lcccc}}
+\\begin{{adjustbox}}{{max width=\\textwidth}}
+\\begin{{tabular}}{{lccccccccc}}
 \\toprule
-AUM & Gross SR & Net SR & Net Ann.\\ (\\%) & Drag (bps/yr) \\\\
+ & & \\multicolumn{{4}}{{c}}{{Base constants (bps/yr)}} & \\multicolumn{{3}}{{c}}{{Borrow on}} \\\\
+\\cmidrule(lr){{3}}\\cmidrule(lr){{4-6}}\\cmidrule(lr){{7-9}}
+AUM & Gross SR & Net SR & Spread & Impact & Drag & Borrow & Drag & Net SR \\\\
 \\midrule
 {nl.join(rows)}
 \\bottomrule
 \\end{{tabular}}
+\\end{{adjustbox}}
 \\end{{table}}
 """)
     print(f"wrote {OUT_CAP}")
 
+    erows = []
+    for eta, anchor in IMPACT_GRID.items():
+        tag = f"{eta:g}".replace(".", "p")
+        cells = []
+        for _, a in aums:
+            stem = f"backtest.track_a.capacity_eta.eta_{tag}.aum_{a}"
+            cells.append(f"${need(f'{stem}.net_sharpe'):+.3f}$ ({need(f'{stem}.impact_bps_yr'):.0f})")
+        erows.append(f"${eta:g}$ & " + " & ".join(cells) + " \\\\")
+    OUT_CAP_ETA.write_text(f"""% AUTO-GENERATED by tools/gen_tab_windows.py -- DO NOT EDIT
+\\begin{{table}}[t]
+\\centering
+\\caption{{Sensitivity of the capacity result to the impact coefficient
+         $\\eta$ (grid of Section~\\ref{{subsec:cost_calibration}}), with the tiered
+         borrow schedule on and the $3\\bps$ half-spread. Cells show IS net Sharpe
+         and, in parentheses, the annual impact cost in bps.}}
+\\label{{tab:capacity_eta}}
+\\begin{{adjustbox}}{{max width=\\textwidth}}
+\\begin{{tabular}}{{lcccc}}
+\\toprule
+$\\eta$ & \\$10M & \\$50M & \\$100M & \\$500M \\\\
+\\midrule
+{nl.join(erows)}
+\\bottomrule
+\\end{{tabular}}
+\\end{{adjustbox}}
+\\end{{table}}
+""")
+    print(f"wrote {OUT_CAP_ETA}")
+
+
+def oos_inference_table() -> None:
+    """Per-window inference, every number from the manifest.
+
+    p_HAC is the two-sided normal p of t_HAC (statsmodels, use_t=False);
+    p_boot is the stationary-bootstrap p of the Sharpe ratio. Two different
+    tests, two columns.
+    """
+    labels = {
+        "window.exploratory_2022_2024": ("Exploratory 2022--24", 753),
+        "window.locked_oos_2025": ("Locked 2025 (Jan--Jul)", 144),
+        "forward": ("Forward 2025-08--2026-03", None),
+    }
+    klass = {"practically_null": "Practically null", "inconclusive": "Inconclusive",
+             "significantly_negative": "Significantly negative",
+             "significant_but_small": "Significant but small",
+             "significant_and_meaningful": "Significant and meaningful"}
+    rows = []
+    for prefix, (label, _) in labels.items():
+        for track, tlabel in (("track_a", "A"), ("track_b", "B")):
+            stem = f"{prefix}.{track}"
+            if get(f"{stem}.net_sharpe") is None:
+                continue      # forward window is scored for Track A only
+            days = int(need(f"{stem}.n_days"))
+            rows.append(
+                f"{label} & {tlabel} & {days} & ${need(f'{stem}.net_sharpe'):+.3f}$ & "
+                f"$[{need(f'{stem}.net_sharpe_ci95_lo'):+.2f},\\,{need(f'{stem}.net_sharpe_ci95_hi'):+.2f}]$ & "
+                f"$[{need(f'{stem}.net_sharpe_ci90_lo'):+.2f},\\,{need(f'{stem}.net_sharpe_ci90_hi'):+.2f}]$ & "
+                f"${need(f'{stem}.net_sharpe_nw_t'):+.2f}$ & "
+                f"${need(f'{stem}.net_sharpe_nw_p'):.3f}$ & "
+                f"${need(f'{stem}.net_sharpe_boot_p'):.3f}$ & "
+                f"${need(f'{stem}.mds_ann'):.2f}$ & "
+                f"{klass[need(f'{stem}.classification')]} \\\\"
+            )
+    nl = chr(10)
+    OUT_INF.write_text(f"""% AUTO-GENERATED by tools/gen_tab_windows.py -- DO NOT EDIT
+\\begin{{table}}[t]
+\\centering
+\\caption{{Inference on the net Sharpe ratio of every out-of-sample window.
+         Intervals are stationary-bootstrap percentile intervals
+         (Politis--Romano, 10{{,}}000 replicates, mean block 10~days).
+         $t_{{\\mathrm{{HAC}}}}$ is the Newey--West $t$-statistic of mean daily net
+         P\\&L ($\\lfloor 4(T/100)^{{2/9}}\\rfloor$ lags) and $p_{{\\mathrm{{HAC}}}}$ its
+         two-sided $p$-value against the standard normal, as in
+         \\texttt{{statsmodels}} with \\texttt{{use\\_t=False}}; $p_{{\\mathrm{{boot}}}}$ is the
+         two-sided bootstrap $p$-value of the Sharpe ratio itself, a different
+         test. MDS is the minimum detectable annualised Sharpe ratio at
+         5\\% size and 80\\% power, $(z_{{0.975}}+z_{{0.80}})\\sqrt{{252/T}}$.
+         Class is the classification of the 90\\% interval against
+         $\\SR^{{*}}=0.5$. Track~B is reported for completeness only.}}
+\\label{{tab:oos_inference}}
+\\begin{{adjustbox}}{{max width=\\textwidth}}
+\\begin{{tabular}}{{llccccccccl}}
+\\toprule
+Window & Track & $T$ & Net SR & 95\\% CI & 90\\% CI & $t_{{\\mathrm{{HAC}}}}$ & $p_{{\\mathrm{{HAC}}}}$ & $p_{{\\mathrm{{boot}}}}$ & MDS & Class \\\\
+\\midrule
+{nl.join(rows)}
+\\bottomrule
+\\end{{tabular}}
+\\end{{adjustbox}}
+\\end{{table}}
+""")
+    print(f"wrote {OUT_INF}")
+
 
 if __name__ == "__main__":
+    oos_inference_table()
     windows_table()
     capacity_table()

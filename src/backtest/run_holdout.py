@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT))
 
 import src.manifest as manifest
 from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
-from src.backtest.oos_inference import window_inference
+from src.backtest.oos_inference import B_BOOT, inference_manifest_items, window_inference
 from src.backtest.generate_signals import (
     build_signal_weights,
     generate_composite_signal,
@@ -303,26 +303,11 @@ def main(argv=None):
             continue
         ns = f"window.{args.label}.{track}"
         meta = {"start": start_w, "end": end_w, "label": args.label,
-                "B": inf["T"], "seed": inf["seed"], "sr_star": inf["sr_star"]}
-        manifest.record(f"{ns}.net_sharpe_boot_p", float(inf["boot_p"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
-        manifest.record(f"{ns}.net_sharpe_nw_t", float(inf["newey_west"]["t"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
-        manifest.record(f"{ns}.net_sharpe_ci95_lo", float(inf["ci_95"]["lo"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
-        manifest.record(f"{ns}.net_sharpe_ci95_hi", float(inf["ci_95"]["hi"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
-        # The classification is decided on the 90% CI (two one-sided tests at 5%),
-        # so record that interval too: otherwise the paper reports a class whose
-        # basis is absent from the manifest.
-        manifest.record(f"{ns}.net_sharpe_ci90_lo", float(inf["ci_90"]["lo"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
-        manifest.record(f"{ns}.net_sharpe_ci90_hi", float(inf["ci_90"]["hi"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
+                "T": inf["T"], "B": B_BOOT, "seed": inf["seed"], "sr_star": inf["sr_star"]}
+        for key, value in inference_manifest_items(inf).items():
+            manifest.record(f"{ns}.{key}", value, stage="window",
+                            track=track.split("_")[1].upper(), meta=meta)
         manifest.record(f"{ns}.classification", str(inf["primary_classification"]),
-                        stage="window", track=track.split("_")[1].upper(), meta=meta)
-        manifest.record(f"{ns}.min_detectable_sharpe",
-                        float(inf["min_detectable_sharpe"]),
                         stage="window", track=track.split("_")[1].upper(), meta=meta)
         log(f"  {track.upper()} inference: SR={inf['sharpe_ann']:+.3f} "
             f"95% CI [{inf['ci_95']['lo']:+.2f}, {inf['ci_95']['hi']:+.2f}] "

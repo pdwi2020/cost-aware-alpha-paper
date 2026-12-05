@@ -15,7 +15,7 @@ from itertools import combinations
 from scipy import stats
 from typing import Tuple
 
-EULER_MASCHERONI = 0.5772156649015329
+from src.fdr.dsr import dsr_from_inputs, expected_max_multiplier  # noqa: E402
 
 
 def compute_pbo(
@@ -79,8 +79,11 @@ def deflated_sharpe_ratio(
 ) -> float:
     """Deflated Sharpe Ratio (DSR) adjusted for selection bias from n_trials tests.
 
-    Formula (simplified — omits skewness/kurtosis correction appropriate for
-    small T):
+    Fold-level IC information-ratio variant. The E[max] and Phi steps are the
+    shared ones in ``src.fdr.dsr`` (the daily-return DSR of the manuscript's
+    Table 7 lives there too); only the SE differs, because with a handful of
+    folds there is no meaningful skew/kurtosis estimate. Formula (simplified,
+    omits the skewness/kurtosis correction appropriate for small T):
 
         E[max SR] = σ_SR * [(1-γ) * Φ^{-1}(1 - 1/n) + γ * Φ^{-1}(1 - 1/(n·e))]
         DSR = Φ((SR - E[max SR]) / SE(SR))
@@ -97,14 +100,11 @@ def deflated_sharpe_ratio(
         DSR ∈ (0, 1). Values > 0.5 mean observed SR exceeds the data-mining
         expectation → strategy is likely genuine.
     """
-    z1      = stats.norm.ppf(1.0 - 1.0 / n_trials)
-    z2      = stats.norm.ppf(1.0 - 1.0 / (n_trials * np.e))
-    e_max   = sharpe_std * ((1.0 - EULER_MASCHERONI) * z1 + EULER_MASCHERONI * z2)
+    e_max   = sharpe_std * expected_max_multiplier(n_trials)
 
-    # SE of SR under iid returns (simplified; t_obs should be ≥ 3)
+    # SE of SR under iid returns (simplified; t_obs should be >= 3)
     se_sr   = np.sqrt(max((1.0 + 0.5 * sharpe ** 2) / max(t_obs - 1, 1), 1e-12))
-    dsr     = float(stats.norm.cdf((sharpe - e_max) / se_sr))
-    return dsr
+    return dsr_from_inputs(sharpe, e_max, se_sr)
 
 
 def block_bootstrap_ic(

@@ -33,8 +33,13 @@ def log(msg: str) -> None:
     print(msg, flush=True)
 
 
-def main():
+def main(no_intercept: bool = False):
+    """Walk-forward CV. ``no_intercept=True`` retrains Track A only, on the
+    intercept-free target (R1-7b), and writes ``ic_by_fold_no_intercept.parquet``
+    plus ``models_no_intercept.*`` manifest keys; the default path is unchanged."""
     log("=== Week 4: Walk-Forward Cross-Validation ===\n")
+    if no_intercept:
+        log("  VARIANT: Track A target without the trailing intercept (r - beta'f)")
     t_start = time.time()
 
     # ------------------------------------------------------------------
@@ -69,6 +74,12 @@ def main():
     log(f"  Shape: {df.shape}  |  Feature cols: {len(feat_cols)}  "
         f"|  {df.memory_usage(deep=True).sum() / 1e9:.2f} GB in memory")
 
+    if no_intercept:
+        from src.features.build_target_no_intercept import COL, OUT as TARGET_PATH
+        variant = pd.read_parquet(TARGET_PATH)[COL].astype("float32")
+        df["target_track_a"] = variant.reindex(df.index)
+        log(f"  Variant target coverage: {df['target_track_a'].notna().mean():.3f}")
+
     features = df[keep_cols]
 
     # ------------------------------------------------------------------
@@ -86,8 +97,10 @@ def main():
     # ------------------------------------------------------------------
     all_results = []
 
-    for track, target_col in [("track_b", "target_track_b"),
-                               ("track_a", "target_track_a")]:
+    tracks = [("track_b", "target_track_b"), ("track_a", "target_track_a")]
+    if no_intercept:
+        tracks = [t for t in tracks if t[0] == "track_a"]
+    for track, target_col in tracks:
         log(f"\n{'='*60}")
         log(f"  Track: {track.upper()}  (target = {target_col})")
         log(f"{'='*60}")
@@ -114,11 +127,26 @@ def main():
     # 4. Save
     # ------------------------------------------------------------------
     out = pd.concat(all_results, ignore_index=True)
-    out.to_parquet(OUT_PATH, index=False)
-    log(f"\nSaved → {OUT_PATH}  ({OUT_PATH.stat().st_size / 1e3:.0f} KB)")
+    out_path = OUT_PATH.with_name("ic_by_fold_no_intercept.parquet") if no_intercept else OUT_PATH
+    out.to_parquet(out_path, index=False)
+    log(f"\nSaved → {out_path}  ({out_path.stat().st_size / 1e3:.0f} KB)")
+    if no_intercept:
+        import src.manifest as manifest
+        a = out[out["track"] == "track_a"]
+        for name in ("ridge", "lasso", "logistic", "rf", "xgb", "lgbm", "ensemble"):
+            manifest.record(f"models_no_intercept.track_a.{name}_ic_mean",
+                            float(a[name].mean()), stage="models", track="A",
+                            meta={"target": "target_track_a_no_intercept", "n_folds": len(a)})
+        manifest.record("models_no_intercept.track_a.ensemble_ic_std",
+                        float(a["ensemble"].std()), stage="models", track="A")
     log(f"Total elapsed: {(time.time() - t_start) / 60:.1f} min")
     return out
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--no-intercept-target", action="store_true",
+                    help="retrain Track A on target_track_a_no_intercept (R1-7b)")
+    main(no_intercept=ap.parse_args().no_intercept_target)

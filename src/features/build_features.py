@@ -226,8 +226,12 @@ def compute_track_a(
     factors: pd.DataFrame,
     horizon: int = FWD_HORIZON,
     window: int = FACTOR_WINDOW,
+    include_intercept: bool = True,
 ) -> pd.DataFrame:
     """FF5+Mom residualized h-day forward return (idiosyncratic alpha target).
+
+    ``include_intercept=False`` builds the intercept-free variant r - beta'f (see
+    ``compute_residualized_returns``); the deployed target uses True.
 
     Steps:
       1. Estimate daily betas via rolling OLS on daily close-to-close returns.
@@ -240,7 +244,9 @@ def compute_track_a(
 
     print("  Computing daily idio returns (rolling OLS)...")
     t0 = time.time()
-    daily_idio = compute_residualized_returns(daily_ret, f, window=window)
+    daily_idio = compute_residualized_returns(
+        daily_ret, f, window=window, include_intercept=include_intercept
+    )
     print(f"  Done in {time.time()-t0:.0f}s")
 
     # Compound h-day forward idio return: at T, product of (1+idio[T+1:T+h])

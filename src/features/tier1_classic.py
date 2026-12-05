@@ -25,14 +25,25 @@ def compute_residualized_returns(
     raw_returns: pd.DataFrame,
     factors: pd.DataFrame,
     window: int = 252,
+    include_intercept: bool = True,
 ) -> pd.DataFrame:
     """FF5+Mom rolling OLS residuals (Track A idiosyncratic return targets).
+
+    Betas (and, when ``include_intercept``, a constant) are estimated on the
+    trailing ``window`` days BEFORE day t, so the day-t residual is out-of-window.
 
     Args:
         raw_returns: DataFrame (date × ticker) of daily returns.
         factors: DataFrame (date × factor) aligned to raw_returns index.
                  Factors must be in decimal form (divide by 100 if from Ken French).
         window: Rolling OLS window in days.
+        include_intercept: True (the deployed definition) subtracts the fitted
+                 trailing intercept too, i.e. residual = r - alpha_hat - beta'f.
+                 False keeps the intercept in the regression (betas are still
+                 estimated with it) but does not subtract it: residual = r - beta'f.
+                 A stock with a high trailing return has a high alpha_hat, so the
+                 default mechanically lowers its residual; the flag exists to test
+                 how much of a momentum-type IC that effect explains (R1-7b).
 
     Returns:
         DataFrame of same shape as raw_returns containing OLS residuals.
@@ -66,7 +77,11 @@ def compute_residualized_returns(
         except np.linalg.LinAlgError:
             continue
 
-        y_hat = X_full.iloc[t].values @ coeffs
+        x_t = X_full.iloc[t].values
+        if include_intercept:
+            y_hat = x_t @ coeffs
+        else:
+            y_hat = x_t[:-1] @ coeffs[:-1]      # last column is "_const"
         resid_t = raw_returns.iloc[t].values - y_hat
         # Restore NaN where the actual return is missing (not traded)
         resid_t[np.isnan(raw_returns.iloc[t].values)] = np.nan

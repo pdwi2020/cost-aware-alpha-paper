@@ -37,6 +37,21 @@ def compute_ic_tstats(
     return mean_ic, t_stats, p_values
 
 
+def _nan_to_one(p_values) -> np.ndarray:
+    """p-values with NaN (an untestable hypothesis) set to 1.0.
+
+    A NaN sorts last, so it never changed which hypotheses were rejected, but
+    ``np.minimum.accumulate`` propagates it backwards through the adjusted
+    p-values and turned every adjusted p-value into NaN whenever one feature
+    had no data (corr_XLC / corr_XLRE before ETF inception). Treating an
+    untestable hypothesis as p = 1 keeps it in the family size m, so the
+    correction stays at m = 30.
+    """
+    p_arr = np.array(p_values, dtype=float)
+    p_arr[np.isnan(p_arr)] = 1.0
+    return p_arr
+
+
 def benjamini_hochberg(
     p_values: np.ndarray,
     q: float = 0.10,
@@ -50,7 +65,7 @@ def benjamini_hochberg(
     Returns:
         Tuple of (rejected: bool array, bh_adjusted_p: float array).
     """
-    p_arr      = np.asarray(p_values, dtype=float)
+    p_arr      = _nan_to_one(p_values)
     m          = len(p_arr)
     sorted_idx = np.argsort(p_arr)
     sorted_p   = p_arr[sorted_idx]
@@ -93,7 +108,7 @@ def bhy_procedure(
     Returns:
         Tuple of (rejected: bool array, bhy_adjusted_p: float array).
     """
-    p_arr = np.asarray(p_values, dtype=float)
+    p_arr = _nan_to_one(p_values)
     m     = len(p_arr)
     H_m   = float(np.sum(1.0 / np.arange(1, m + 1)))   # harmonic number
     q_eff = q / H_m

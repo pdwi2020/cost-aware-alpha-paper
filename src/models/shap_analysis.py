@@ -82,7 +82,11 @@ def compute_shap_importance(
     return dict(zip(feat_names, mean_abs.tolist()))
 
 
-def run_shap_analysis() -> pd.DataFrame:
+def run_shap_analysis(no_intercept: bool = False) -> pd.DataFrame:
+    """SHAP importances. ``no_intercept=True`` recomputes Track A on the
+    intercept-free target (R1-7b) and writes ``*_no_intercept.parquet`` files;
+    the Track B draws from the shared RNG are consumed without fitting, so the
+    Track A test-row sample stays the one the deployed run would use."""
     print("=== Week 5: SHAP Feature Importance ===\n")
     t_start = time.time()
 
@@ -109,6 +113,9 @@ def run_shap_analysis() -> pd.DataFrame:
     for col in df.columns:
         if df[col].dtype == "float64":
             df[col] = df[col].astype("float32")
+    if no_intercept:
+        from src.features.build_target_no_intercept import COL, OUT as TARGET_PATH
+        df["target_track_a"] = pd.read_parquet(TARGET_PATH)[COL].astype("float32").reindex(df.index)
     print(f"  Loaded {df.shape} | {len(feat_cols)} features | "
           f"{df.memory_usage(deep=True).sum() / 1e9:.2f} GB in memory")
     fold_dates = make_fold_dates()
@@ -123,6 +130,15 @@ def run_shap_analysis() -> pd.DataFrame:
         print(f"{'='*55}")
 
         targets = df[target_col]
+
+        if no_intercept and track == "track_b":
+            for fd in fold_dates:
+                dates = df.index.get_level_values("date")
+                te_valid = ((dates >= pd.Timestamp(fd["test_start"]))
+                            & (dates <= pd.Timestamp(fd["test_end"])) & targets.notna())
+                n_te = int(te_valid.sum())
+                rng.choice(n_te, min(N_SHAP, n_te), replace=False)
+            continue
 
         for fd in fold_dates:
             fid = fd["fold_id"]
@@ -164,9 +180,11 @@ def run_shap_analysis() -> pd.DataFrame:
             print(f" {time.time()-t0:.0f}s", flush=True)
 
     # Save fold-level results
+    out_fold = OUT_FOLD.with_name("shap_by_fold_no_intercept.parquet") if no_intercept else OUT_FOLD
+    out_summary = OUT_SUMMARY.with_name("shap_summary_no_intercept.parquet") if no_intercept else OUT_SUMMARY
     df_fold = pd.DataFrame(records)
-    df_fold.to_parquet(OUT_FOLD, index=False)
-    print(f"\nSaved fold SHAP → {OUT_FOLD}  ({OUT_FOLD.stat().st_size/1e3:.0f} KB)")
+    df_fold.to_parquet(out_fold, index=False)
+    print(f"\nSaved fold SHAP → {out_fold}  ({out_fold.stat().st_size/1e3:.0f} KB)")
 
     # Summary: mean |SHAP| across folds
     summary = (
@@ -176,12 +194,12 @@ def run_shap_analysis() -> pd.DataFrame:
         .reset_index()
         .rename(columns={"mean_abs_shap": "mean_abs_shap"})
     )
-    summary.to_parquet(OUT_SUMMARY, index=False)
-    print(f"Saved SHAP summary → {OUT_SUMMARY}")
+    summary.to_parquet(out_summary, index=False)
+    print(f"Saved SHAP summary → {out_summary}")
 
     # Print top-10 features per model × track
     for model in ["xgb", "lgbm"]:
-        for track in ["track_b", "track_a"]:
+        for track in (["track_a"] if no_intercept else ["track_b", "track_a"]):
             sub = summary[(summary.model == model) & (summary.track == track)]
             top = sub.nlargest(10, "mean_abs_shap")
             print(f"\n  Top-10 — {model.upper()} | {track.upper()}:")
@@ -193,4 +211,9 @@ def run_shap_analysis() -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    run_shap_analysis()
+    import argparse
+
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--no-intercept-target", action="store_true",
+                    help="Track A on target_track_a_no_intercept (R1-7b)")
+    run_shap_analysis(no_intercept=ap.parse_args().no_intercept_target)

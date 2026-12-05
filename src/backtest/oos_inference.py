@@ -60,6 +60,54 @@ SR_STAR = 0.5                    # primary economic-meaningfulness threshold
 SR_STAR_GRID = (0.3, 0.5, 0.75)  # sensitivity grid (see economic_threshold_note.md)
 
 
+def mds_ann(T: int, alpha: float = 0.05, power: float = 0.80) -> float:
+    """Minimum detectable annualised Sharpe at T daily observations.
+
+    (z_{1-alpha/2} + z_{power}) * sqrt(ANN / T): the Lo (2002) SE evaluated at
+    SR = 0 (so it depends on T only, not on the realised Sharpe), times the
+    two-sided size-alpha / power-(1-beta) multiplier. T = 144 gives 3.71.
+    """
+    if T <= 0:
+        return float("nan")
+    return float((stats.norm.ppf(1 - alpha / 2) + stats.norm.ppf(power))
+                 * np.sqrt(ANN / T))
+
+
+def required_days(sr_star: float, alpha: float = 0.05, power: float = 0.80) -> float:
+    """Trading days needed for ``mds_ann(T) == sr_star`` (inverse of mds_ann)."""
+    z = stats.norm.ppf(1 - alpha / 2) + stats.norm.ppf(power)
+    return float(ANN * (z / sr_star) ** 2)
+
+
+def inference_manifest_items(inf: dict) -> dict:
+    """Manifest key suffix -> value for one ``window_inference`` result.
+
+    Single definition shared by every stage that records a window, so the
+    locked, exploratory and forward windows carry an identical key set.
+    ``nw_p`` is the two-sided p-value of the HAC t (standard normal reference:
+    statsmodels ``use_t`` is False for ``cov_type='HAC'``); ``boot_p`` is the
+    stationary-bootstrap p-value of the Sharpe ratio. They test different
+    statistics and must not be printed under one label.
+    """
+    T = int(inf["T"])
+    return {
+        "n_days": float(T),
+        "net_sharpe_boot_p": float(inf["boot_p"]),
+        "net_sharpe_nw_t": float(inf["newey_west"]["t"]),
+        "net_sharpe_nw_p": float(inf["newey_west"]["p"]),
+        "net_sharpe_nw_maxlags": float(inf["newey_west"]["maxlags"]),
+        "net_sharpe_lo_t": float(inf["lo_se"]["t"]),
+        "net_sharpe_lo_p": float(inf["lo_se"]["p"]),
+        "net_sharpe_ci95_lo": float(inf["ci_95"]["lo"]),
+        "net_sharpe_ci95_hi": float(inf["ci_95"]["hi"]),
+        "net_sharpe_ci90_lo": float(inf["ci_90"]["lo"]),
+        "net_sharpe_ci90_hi": float(inf["ci_90"]["hi"]),
+        "min_detectable_sharpe": float(inf["min_detectable_sharpe"]),
+        "mds_ann": mds_ann(T),
+        "days_required_sr05": required_days(0.5),
+    }
+
+
 def sharpe_ann(r: np.ndarray) -> float:
     """Annualised Sharpe, ddof=1, matching compute_metrics."""
     sd = r.std(ddof=1)

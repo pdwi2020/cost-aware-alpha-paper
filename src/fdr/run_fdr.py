@@ -162,6 +162,8 @@ def stationary_bootstrap_pvalue(
         ci_high  : float  — 95th percentile of bootstrap distribution
         t_stat   : float  — naive t-statistic (IC_bar / (std / sqrt(n_days)))
         n_days   : int    — number of valid days used
+        boot_se  : float  — standard deviation of the bootstrap means (the
+                            block-bootstrap standard error of ic_bar)
     """
     vals = ic_series.dropna().values
     T = len(vals)
@@ -169,7 +171,7 @@ def stationary_bootstrap_pvalue(
     if T < 2:
         nan = float("nan")
         return dict(ic_bar=nan, boot_p=nan, ci_low=nan, ci_high=nan,
-                    t_stat=nan, n_days=T)
+                    t_stat=nan, n_days=T, boot_se=nan)
 
     ic_bar = float(np.mean(vals))
     std_ic = float(np.std(vals, ddof=1))
@@ -211,6 +213,7 @@ def stationary_bootstrap_pvalue(
         ci_high=ci_high,
         t_stat=t_stat,
         n_days=T,
+        boot_se=float(np.std(boot_means, ddof=1)),
     )
 
 
@@ -519,7 +522,7 @@ def main():
                 f"{fdr_ns}.{track}.feature.{feat}",
                 {"ic_bar": s["ic_bar"], "boot_p": s["boot_p"],
                  "ci_low": s["ci_low"], "ci_high": s["ci_high"],
-                 "n_days": s["n_days"]},
+                 "n_days": s["n_days"], "boot_se": s["boot_se"]},
                 stage="fdr", track=short_track,
             )
 

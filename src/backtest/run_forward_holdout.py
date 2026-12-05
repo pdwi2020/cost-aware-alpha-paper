@@ -54,7 +54,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.backtest import books
 from src.backtest.factor_alpha import factor_regression
-from src.backtest.oos_inference import window_inference
+from src.backtest.oos_inference import inference_manifest_items, window_inference
 import src.manifest as manifest
 from src.backtest.portfolio import PortfolioSimulator
 
@@ -296,13 +296,7 @@ def main(argv=None) -> dict:
         ("annual_turnover", result["metrics"]["annual_turnover"]),
         ("cost_drag_bps", result["metrics"]["cost_drag_bps"]),
         ("n_days", inf["T"]),
-        ("net_sharpe_boot_p", inf["boot_p"]),
-        ("net_sharpe_nw_t", inf["newey_west"]["t"]),
-        ("net_sharpe_ci95_lo", inf["ci_95"]["lo"]),
-        ("net_sharpe_ci95_hi", inf["ci_95"]["hi"]),
-        ("net_sharpe_ci90_lo", inf["ci_90"]["lo"]),
-        ("net_sharpe_ci90_hi", inf["ci_90"]["hi"]),
-    ):
+    ) + tuple(inference_manifest_items(inf).items()):
         manifest.record(f"{ns}.{key}", float(value), stage="forward",
                         track=args.track.split("_")[1].upper(), meta=meta)
     manifest.record(f"{ns}.classification", str(inf["primary_classification"]),
