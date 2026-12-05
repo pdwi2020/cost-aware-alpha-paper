@@ -323,12 +323,15 @@ def record_synthesis() -> None:
     for key, value in pairs.items():
         manifest.record(key, value, stage="synthesis", track="A")
 
+    n_neg = sum(v < 0 for v in (expl, locked))
+    oos_sign = {2: "Both out-of-sample windows are negative; no stable tradeable edge.",
+                1: "The two out-of-sample windows disagree in sign; no stable edge.",
+                0: "Both out-of-sample windows are non-negative."}[n_neg]
     manifest.record(
         "synthesis.note",
         f"Track A net Sharpe: IS {is_net:+.3f} (weekly) / exploratory 2022-24 "
         f"{expl:+.3f} / locked 2025 {locked:+.3f} ({klass}, p={locked_p:.2f}, "
-        f"95% CI [{ci_lo:+.2f}, {ci_hi:+.2f}]). Both out-of-sample windows are "
-        f"negative; no stable tradeable edge.",
+        f"95% CI [{ci_lo:+.2f}, {ci_hi:+.2f}]). {oos_sign}",
         stage="synthesis", track="A",
     )
     print(f"  IS {is_net:+.3f} / exploratory {expl:+.3f} / locked {locked:+.3f} "

@@ -109,3 +109,16 @@ class TestPrintedTable:
             if m is None:
                 pytest.skip("manifest has no dsr_table entries")
             assert round(m, 3) == pytest.approx(r["dsr"], abs=1e-9)
+
+
+@pytest.mark.parametrize("dsrs, expected", [
+    ((0.10, 0.20), "fails the $0.95$ bar at every $N$"),
+    ((0.96, 0.20), r"passes the $0.95$ bar only at $N \in \{7\}$"),
+    ((0.97, 0.99), "passes the $0.95$ bar at every $N$"),
+])
+def test_caption_verdict_follows_the_rows(dsrs, expected):
+    from src.fdr.run_dsr import format_tex
+    base = dict(T=2267, skew=-1.0, kurtosis=20.0, sr_ann=0.15,
+                expected_max_sr_ann=0.5, se_sr_ann=0.33)
+    rows = [dict(base, n_trials=n, dsr=d) for n, d in zip((7, 54), dsrs)]
+    assert expected in format_tex(rows)

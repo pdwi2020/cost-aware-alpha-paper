@@ -84,7 +84,14 @@ def build_deployed_series() -> pd.Series:
 
 def format_tex(rows: list[dict]) -> str:
     """The table, every number printed from the same records that are recorded."""
-    sr = rows[0]["sr_ann"]
+    passing = [r["n_trials"] for r in rows if r["dsr"] >= 0.95]
+    if not passing:
+        verdict = r"\textbf{DSR fails the $0.95$ bar at every $N$.}"
+    elif len(passing) == len(rows):
+        verdict = r"\textbf{DSR passes the $0.95$ bar at every $N$.}"
+    else:
+        verdict = (r"\textbf{DSR passes the $0.95$ bar only at $N \in \{%s\}$.}"
+                   % ", ".join(str(n) for n in passing))
     body = []
     for r in rows:
         mark = r"\textbf{%d}" % r["n_trials"] if r["n_trials"] == HEADLINE_N else "%d" % r["n_trials"]
@@ -107,8 +114,8 @@ def format_tex(rows: list[dict]) -> str:
         r"Each DSR equals $\Phi\bigl((\SR-\E[\max \SR_N])/\mathrm{SE}(\SR)\bigr)$ "
         r"evaluated from the printed values. $N=%d$ is the deployed selection path "
         r"(headline), $N=162$ adds the cost dimension. "
-        r"\textbf{DSR fails the $0.95$ bar at every $N$.}}"
-        % (rows[0]["T"], rows[0]["skew"], rows[0]["kurtosis"], HEADLINE_N),
+        r"%s}"
+        % (rows[0]["T"], rows[0]["skew"], rows[0]["kurtosis"], HEADLINE_N, verdict),
         r"\label{tab:dsr}",
         r"\begin{tabular}{rccccc}",
         r"\toprule",
