@@ -44,10 +44,10 @@ load_dotenv(ROOT / ".env")
 # Reuse the EXACT S&P pure-pandas formulas (no DB dependency).
 from src.features.build_features import (
     SANITIZE_CAP,
-    build_clean_prices_wide,
     compute_track_a,
     compute_track_b,
 )
+from src.features.clean_prices import reconstruct_clean_prices
 from src.features.tier1_classic import build_tier1_features
 from src.features.tier2_extended import CROWDING_ETFS
 from src.features.build_features_all import _compute_rolling_beta
@@ -240,7 +240,8 @@ def sanitize_close(daily: pd.DataFrame, cap: float) -> pd.DataFrame:
     daily = daily.copy()
     daily["date"] = pd.to_datetime(daily["date"])
     close_w = daily.pivot(index="date", columns="ticker", values="close")
-    close_clean_w, n_clipped = build_clean_prices_wide(close_w, cap)
+    close_clean_w, _, clipped = reconstruct_clean_prices(close_w, cap)
+    n_clipped = int(clipped.sum().sum())
     print(f"  [sanitize] Clipped {n_clipped:,} (ticker,day) cells with "
           f"|raw_ret| > {cap:.0%} to ±{cap:.0%}")
     clean_long = (

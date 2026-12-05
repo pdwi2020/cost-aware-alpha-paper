@@ -349,6 +349,10 @@ def record_window_net_annual() -> None:
             "holdout_pnl_exploratory_2022_2024_track_a.parquet",
         "window.exploratory_2022_2024.track_b":
             "holdout_pnl_exploratory_2022_2024_track_b.parquet",
+        "window.exploratory_forward_2025_08_2026_03.track_a":
+            "holdout_pnl_exploratory_forward_2025_08_2026_03_track_a.parquet",
+        "window.exploratory_forward_2025_08_2026_03.track_b":
+            "holdout_pnl_exploratory_forward_2025_08_2026_03_track_b.parquet",
         "forward.track_a": "forward_pnl_track_a.parquet",
     }
     written = 0

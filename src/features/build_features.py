@@ -10,10 +10,10 @@ SANITIZATION (±50% return cap):
     contaminate every return-derived feature (ret_1d/5d/21d/63d,
     reversal_1w/4w) and both targets.
 
-    Sanitization approach (mirrors run_baselines.py::build_clean_prices):
+    Sanitization approach (shared helper src/features/clean_prices.py):
       1. For each ticker, compute raw daily returns r = close.pct_change()
       2. Clip to ±SANITIZE_CAP  (default 0.50 = ±50%)
-      3. Reconstruct close_clean = first_close × cumprod(1 + r_clean)
+      3. Reconstruct close_clean = first_valid_close × cumprod(1 + r_clean)
       4. Replace `close` in the OHLCV panel with close_clean before all
          downstream feature and target computation.
 
@@ -46,6 +46,7 @@ load_dotenv(ROOT / ".env")
 
 from src.data.universe_builder import get_universe_tickers
 from src.data.screen0 import screen0_eligibility, survivorship_delta
+from src.features.clean_prices import reconstruct_clean_prices
 from src.features.tier1_classic import build_tier1_features, compute_residualized_returns
 
 CATALOG  = os.environ.get("DUCKDB_CATALOG", "/Volumes/Crucial X9/data/catalog.duckdb")
@@ -69,40 +70,6 @@ SANITIZE_CAP = 0.50
 # Price sanitization helpers
 # ---------------------------------------------------------------------------
 
-def build_clean_prices_wide(
-    close_w: pd.DataFrame,
-    cap: float,
-) -> tuple:
-    """Reconstruct a clean price series by cumulatively compounding clipped returns.
-
-    Mirrors run_baselines.py::build_clean_prices exactly.
-
-    Parameters
-    ----------
-    close_w : (date × ticker) raw close prices
-    cap     : symmetric absolute cap (e.g. 0.50 = ±50%)
-
-    Returns
-    -------
-    close_clean : (date × ticker) cleaned price proxy, same shape as close_w
-    n_clipped   : int, number of (ticker, day) cells clipped
-    """
-    r_raw = close_w.pct_change(fill_method=None)
-    n_clipped = int((r_raw.abs() > cap).sum().sum())
-
-    r_clean = r_raw.clip(lower=-cap, upper=cap)
-
-    # Reconstruct: start from the first valid close level per ticker,
-    # then compound the cleaned returns forward.
-    first_close = close_w.iloc[0]                         # Series (ticker → price)
-    growth = (1.0 + r_clean.fillna(0.0)).cumprod()        # (date × ticker)
-    close_clean = growth.multiply(first_close, axis="columns")
-    # Restore NaN where original close was NaN (listing gap, delisting)
-    close_clean[close_w.isna()] = np.nan
-
-    return close_clean, n_clipped
-
-
 def sanitize_ohlcv(daily: pd.DataFrame, cap: float) -> pd.DataFrame:
     """Replace the `close` column in OHLCV with the sanitized price proxy.
 
@@ -125,7 +92,8 @@ def sanitize_ohlcv(daily: pd.DataFrame, cap: float) -> pd.DataFrame:
     # Wide close panel: date × ticker
     close_w = daily.pivot(index="date", columns="ticker", values="close")
 
-    close_clean_w, n_clipped = build_clean_prices_wide(close_w, cap)
+    close_clean_w, _, clipped = reconstruct_clean_prices(close_w, cap)
+    n_clipped = int(clipped.sum().sum())
     print(f"\n  [sanitize_ohlcv] Clipped {n_clipped:,} (ticker,day) cells "
           f"with |raw_ret| > {cap:.0%} to ±{cap:.0%}")
 
@@ -226,12 +194,14 @@ def compute_track_a(
     factors: pd.DataFrame,
     horizon: int = FWD_HORIZON,
     window: int = FACTOR_WINDOW,
-    include_intercept: bool = True,
+    include_intercept: bool = False,
 ) -> pd.DataFrame:
     """FF5+Mom residualized h-day forward return (idiosyncratic alpha target).
 
-    ``include_intercept=False`` builds the intercept-free variant r - beta'f (see
-    ``compute_residualized_returns``); the deployed target uses True.
+    The primary target is the intercept-free r - beta'f (``include_intercept=
+    False``). ``True`` gives the v3 target r - alpha_hat - beta'f, superseded
+    after the referee's R1-7b point and kept only as a comparison (see
+    ``compute_residualized_returns``).
 
     Steps:
       1. Estimate daily betas via rolling OLS on daily close-to-close returns.

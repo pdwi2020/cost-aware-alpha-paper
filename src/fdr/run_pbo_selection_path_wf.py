@@ -254,6 +254,7 @@ def main(argv=None) -> dict:
     from src.backtest import books
     from src.backtest.portfolio import PortfolioSimulator
     from src.features.feature_spec import feature_columns
+    from src.data.lean_load import load_features_lean
     from src.fdr import daily_ic
 
     log("=== Walk-forward selection path (R1-7a) ===")
@@ -265,7 +266,9 @@ def main(argv=None) -> dict:
     ohlcv = pd.read_parquet(sp.OHLCV_PATH)
     fdr = pd.read_parquet(sp.FDR_PATH)
     shap_by_fold = pd.read_parquet(ROOT / "data" / "processed" / "shap_by_fold.parquet")
-    dic = pd.read_parquet(daily_ic.cache_path("track_a"))
+    # Rebuilt automatically when the panel is newer than the cached IC matrix.
+    dic = daily_ic.load_or_compute(
+        "track_a", lambda: load_features_lean(sp.FEAT_PATH), features, "target_track_a")
 
     tickers = feat_df.index.get_level_values("ticker").unique().tolist()
     panel = books.load_market_panel(ohlcv, tickers, sp.IS_START, sp.IS_END)

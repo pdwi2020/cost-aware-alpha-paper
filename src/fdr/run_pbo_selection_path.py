@@ -162,8 +162,13 @@ def build_config_books(
     panel: tuple,
     cfg: dict,
     cost_settings: tuple = (COST_SETTINGS[0],),
+    checkpoints=None,
 ) -> tuple[pd.DataFrame, list[dict]]:
     """Daily net returns for every configuration on the selection path.
+
+    With ``checkpoints`` (``src.checkpoint.Checkpoints``) each configuration's
+    book is saved as it finishes and reused on a restart. A book is a pure
+    function of the panel, the selection and the cost setting, all stamped.
 
     Returns (matrix of shape T x M, config metadata list).
     """
@@ -182,13 +187,19 @@ def build_config_books(
             for weighting in WEIGHTINGS:
                 weights = signal_weights(feats, weighting, track_fdr, shap_summary)
                 for rebal in REBAL_FREQS:
-                    book = books.composite_book(
-                        feat_df, weights, panel, sim,
-                        rebal_freq=rebal, start=IS_START, end=IS_END,
-                    )
-                    columns.append(book["net_pnl"].rename(
-                        f"{cost['name']}|{rule}|{weighting}|{rebal}"
-                    ))
+                    name = f"{cost['name']}|{rule}|{weighting}|{rebal}"
+                    key = name.replace("|", "_")
+                    saved = checkpoints.load_frame(key) if checkpoints else None
+                    if saved is not None:
+                        net = saved["net_pnl"]
+                    else:
+                        net = books.composite_book(
+                            feat_df, weights, panel, sim,
+                            rebal_freq=rebal, start=IS_START, end=IS_END,
+                        )["net_pnl"]
+                        if checkpoints:
+                            checkpoints.save_frame(key, net.to_frame("net_pnl"))
+                    columns.append(net.rename(name))
                     meta.append({
                         "cost": cost["name"], "rule": rule,
                         "weighting": weighting, "rebal": rebal,
@@ -277,16 +288,23 @@ def main(argv=None) -> dict:
     tickers = feat_df.index.get_level_values("ticker").unique().tolist()
     panel = books.load_market_panel(ohlcv, tickers, IS_START, IS_END)
 
+    # Per-configuration checkpoints (this stage runs about 40 minutes). The
+    # track and the three inputs the books are built from are in the key/stamp.
+    from src.checkpoint import CHECKPOINT_ROOT, Checkpoints, stamp_of
+    ckpt = Checkpoints(CHECKPOINT_ROOT / "pbo_selection_path" / args.track,
+                       stamp_of(FEAT_PATH, FDR_PATH, SHAP_PATH))
+
     log("  Building the 54-configuration grid (base costs) ...")
     matrix, meta = build_config_books(
         feat_df, track_fdr, shap_summary, panel, cfg,
-        cost_settings=(COST_SETTINGS[0],),
+        cost_settings=(COST_SETTINGS[0],), checkpoints=ckpt,
     )
     paths_a, summary_a = run_variant("selection_path_54", matrix, meta, args.max_splits)
 
     log("\n  Building the conservative grid (+ cost dimension) ...")
     matrix_c, meta_c = build_config_books(
         feat_df, track_fdr, shap_summary, panel, cfg, cost_settings=COST_SETTINGS,
+        checkpoints=ckpt,
     )
     paths_b, summary_b = run_variant(
         "selection_path_plus_costs", matrix_c, meta_c, args.max_splits

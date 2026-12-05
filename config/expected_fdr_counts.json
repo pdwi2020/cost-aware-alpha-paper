@@ -28,6 +28,22 @@
     "      returns but left open on the original basis, so every gap after a",
     "      ticker's first clipped day carried a constant factor. The whole bar is",
     "      now rescaled.",
+    "Updated 2026-12-05 for spec v4.0-rineng. Two deliberate changes, so this is",
+    "the one place the v3 counts end (v3: track_a BH 14 / BHY 13, track_b 1 / 0):",
+    "  (4) First-valid-close price reconstruction: 186 of 824 feature-panel tickers",
+    "      (104 of the 613 ever Screen-0-eligible) had been all-NaN in every",
+    "      return-derived feature, corr_XLC / corr_XLRE and both targets.",
+    "  (5) Intercept-free Track A target r - beta'f (referee R1-7b). Under the v3",
+    "      target r - alpha_hat - beta'f the trailing intercept mechanically gave",
+    "      past winners a negative IC (ret_252d -0.119); without it ret_252d is",
+    "      +0.001 (p = 0.83), and mom_12_1, ret_63d, ret_21d, sharpe_21d, amihud,",
+    "      overnight_gap and the four ETF correlations all leave the rejected set.",
+    "Counts below are from a standalone src/fdr/run_fdr.py on the rebuilt panel",
+    "(results/staging/fdr_v4_standalone.log): track_a BH 5 {ret_5d, corr_XLE,",
+    "vol_21d, ret_1d, vwap_dev}, BHY 4 (vol_21d drops); track_b BH 1 {vwap_dev}, BHY 0.",
+    "The full chain re-derives them from the same code and seed (42), so a",
+    "mismatch there is real drift, not an expected change.",
+    "Everything before this entry describes the v3 panel and is history.",
     "Source: results/staging/fdr_v3.log (2026-09-16), estimand = daily",
     "cross-sectional Spearman IC over Screen 0 eligible names, null = stationary",
     "block bootstrap (block 21, B=1000, seed 42), q=0.10.",
@@ -35,8 +51,8 @@
     "5-day purged embargo leaves both selected sets unchanged (14 and 1)."
   ],
   "track_a": {
-    "bh_rejected": 14,
-    "bhy_rejected": 13
+    "bh_rejected": 5,
+    "bhy_rejected": 4
   },
   "track_b": {
     "bh_rejected": 1,

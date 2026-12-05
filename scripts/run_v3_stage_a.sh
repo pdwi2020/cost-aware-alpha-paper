@@ -5,9 +5,8 @@
 #   SHAP attribution -> FDR (BH) -> BHY -> placebo -> embargo
 #
 # Deliberately NOT included: src/fdr/run_search_adjusted_fdr.py. Its trip-wires
-# assert the v2 headline counts (BH 12/30, BHY 11/30, Track B 0/30) and would
-# abort this chain by design on the rebuilt panel. It runs once those expected
-# counts are updated to the v3 values.
+# (BH/BHY recomputation and the pinned counts in config/expected_fdr_counts.json)
+# run in the full chain right after this stage, where a stop is intended.
 #
 # Halts on the first failure, and refuses to start a stage when the disk is low:
 # this machine has 8 GB of RAM and a nearly full volume, and swap lives on the
@@ -21,6 +20,8 @@ MIN_FREE_MB=1200
 mkdir -p "$LOG_DIR"
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
+# shellcheck source=scripts/chain_lib.sh
+source scripts/chain_lib.sh
 
 disk_guard() {
     local free_mb
@@ -38,23 +39,24 @@ UPSTREAM="data/processed/features_all.parquet"
 
 run_stage() {
     local name="$1" limit="$2" script="$3" output="${4:-}"
-    # Restart-safe (this chain has been killed twice), but only for output that
-    # is NEWER than the panel. An existence-only check would silently keep
-    # results built from the pre-fix vwap_dev column.
-    if [ -n "$output" ] && [ -s "$output" ]; then
-        if [ "$output" -nt "$UPSTREAM" ]; then
-            say "skip $name (fresh output present: $output)"
-            return 0
-        fi
-        say "$name: output is older than $UPSTREAM — rebuilding"
+    # Restart-safe (this chain has been killed twice). A stage is skipped only
+    # if its checkpoint is valid AND any output it writes is NEWER than the
+    # panel: an existence-only check would silently keep results built from the
+    # pre-fix vwap_dev column.
+    if ckpt_valid "$name" && { [ -z "$output" ] || { [ -s "$output" ] && [ "$output" -nt "$UPSTREAM" ]; }; }; then
+        say "skip $name (checkpoint valid)"
+        return 0
     fi
+    check_stop "$name"
     disk_guard "$name"
+    mark_current "$name"
     say "=== $name start"
-    if ! timeout "$limit" python3 -u "$script" > "$LOG_DIR/${name}.log" 2>&1; then
-        say "FAIL: $name (exit $?), last lines:"
+    if ! run_limited "$limit" python3 -u "$script" > "$LOG_DIR/${name}.log" 2>&1; then
+        say "FAIL: $name, last lines:"
         tail -20 "$LOG_DIR/${name}.log"
         exit 1
     fi
+    ckpt_write "$name"
     say "=== $name done"
 }
 

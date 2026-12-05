@@ -4,8 +4,12 @@ This document maps the repository to the standard reproducibility layout
 (`data_processing / training / backtesting / evaluation`) requested by reviewers
 and records the single source of truth for every number in the manuscript.
 
-Current vintage: **spec v3.0-rie**, daily point-in-time universe, re-run
-2026-09-17 after the `corr_*` feature-source correction.
+Current vintage: **spec v4.0-rineng** (`config/spec_v4.yaml`, which records the
+changes from v3): first-valid-close price reconstruction and the intercept-free
+Track A target r - beta'f. The v3 definition survives only as a comparison
+(`src/features/build_target_variant.py`). The v3 forward-window touch remains the
+only pre-committed test; every v4 evaluation of any window is exploratory and
+logged in `results/exploratory_window_log.json`.
 
 ## Source of truth
 
@@ -21,12 +25,18 @@ Current vintage: **spec v3.0-rie**, daily point-in-time universe, re-run
   write to the manifest will have its numbers hand-transcribed, and those
   survive a full re-run silently, so every stage records.
 - **Discovery-count tripwire:** `config/expected_fdr_counts.json` pins the
-  accepted BH/BHY rejection counts per track. Unintended drift trips the wire;
-  a deliberate change is a one-line edit with a written reason. The file carries
-  the reason for every change to date.
+  accepted BH/BHY rejection counts per track (now the v4 counts, from a
+  standalone `run_fdr.py` on the rebuilt panel). Unintended drift trips the wire;
+  a deliberate change is a one-line edit with a written reason. The chain also
+  runs `scripts/check_stage_a_consistency.py`, which asserts only what holds on
+  any panel (30 features, BHY <= BH, FDR table equals the recorded selections).
 - **Single-touch ledger:** `results/forward_touch_log.json` is append-only and
   records every scoring of the forward window, including the void first touch
   and the reason the window was re-scored.
+- **Exploratory ledger:** `results/exploratory_window_log.json` is append-only
+  and records every v4 evaluation of a window through `run_holdout.py`
+  (window, spec version and blob, timestamp, reason). A window that reaches the
+  forward holdout cannot run without a stated reason.
 - **Processed artefacts:** `data/processed/*.parquet` (per-feature FDR, per-fold
   IC, TA-FDR, selection-path PBO, OOS inference, baselines, sensitivity,
   ablation, Russell 2000, SHAP). These are gitignored and live on the X9 mirror.
@@ -70,7 +80,26 @@ order, with per-stage freshness guards so a restart skips completed work:
 bash scripts/run_v3_full_chain.sh
 ```
 
-That driver calls the three stages, which can also be run individually:
+The chain is checkpointed: each finished stage writes
+`results/staging/checkpoints/<stage>.done` (time, panel mtime and size, git HEAD),
+and a restart skips a stage only if that marker is newer than the panel and
+records the same panel signature. The long stages also keep unit checkpoints
+(walk-forward and SHAP folds, selection-path PBO configurations, ML-baseline
+tracks), so an interruption loses at most one unit. Control it with:
+
+```bash
+bash scripts/chain_ctl.sh start [--from STAGE | --reset]  # nohup, own process group, caffeinate -i
+bash scripts/chain_ctl.sh pause      # SIGSTOP the group: freezes in place, loses nothing
+bash scripts/chain_ctl.sh resume     # SIGCONT
+bash scripts/chain_ctl.sh stop       # graceful: exits after the current stage's checkpoint
+bash scripts/chain_ctl.sh kill       # SIGTERM; the next start resumes from checkpoints
+bash scripts/chain_ctl.sh status     # state, current stage, completed stages, log tail
+```
+
+`--from STAGE` forgets STAGE and everything after it (names in
+`scripts/chain_lib.sh`, plus `stage_a`, `stage_b`, `stage_c`); `--reset` forgets
+all checkpoints. Time limits count only running seconds, so a pause does not
+use them up. The driver calls the three stages, which can also be run individually:
 
 1. **Walk-forward IC** (`src/models/run_walk_forward.py`), then
    **Stage A** (`scripts/run_v3_stage_a.sh`): SHAP, BH FDR, BHY, placebo,
@@ -82,9 +111,12 @@ That driver calls the three stages, which can also be run individually:
    scenarios, signals, backtest, sensitivity grid, baselines.
 4. **Stage C** (`scripts/run_v3_stage_c.sh`): ex-mega-cap, regime, ablation, ML
    and MLP baselines, conformal, then `tools/record_battery.py`.
-5. **Windows and capacity:** locked 2025 and exploratory 2022-2024 via
-   `src/backtest/run_holdout.py`, AUM sweep, turnover decomposition, Russell
-   2000 cross-universe, adaptive conformal.
+5. **Windows and capacity:** locked 2025, exploratory 2022-2024 and the
+   exploratory re-evaluation of the forward window via `src/backtest/run_holdout.py`
+   (each logged to the exploratory ledger), AUM sweep, turnover decomposition,
+   Russell 2000 cross-universe, adaptive conformal.
+   Also in the chain: DSR table, walk-forward PBO, feature anatomy, universe
+   funnel, and the with-intercept target comparison (no retrain).
 6. **Recording and rendering:** `tools/record_synthesis.py`,
    `tools/regenerate_numbers.py`, `src/figures/make_figures.py`.
 
@@ -98,8 +130,10 @@ by the walk-forward and the TA-FDR bootstrap.
 
 ## What the run should produce
 
-The manifest is the authority; these are the verdict-level values for spec v3.0
-so that a re-run can be checked at a glance.
+The manifest is the authority. The table and the paragraph below are the
+verdict-level values for spec v3.0 (superseded). Under spec v4.0 the standalone
+FDR on the rebuilt panel gives Track A BH / BHY 5 / 4 and Track B 1 / 0; every
+other v4 value is in the manifest after the chain has run.
 
 | Screen | Track A | Track B |
 |--------|---------|---------|
@@ -120,7 +154,7 @@ three decimals. The verdict does not rest on it.
 ## Verification gates
 
 ```bash
-pytest -q                                   # 212 tests
+pytest -q                                   # 281 tests (at spec v4)
 python3 tools/check_coherence.py            # 22 assertions, manuscript == manifest
 cd formal && lake build                     # Lean, 16 theorems, sorry-free
 ```

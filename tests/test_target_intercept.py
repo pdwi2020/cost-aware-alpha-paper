@@ -1,6 +1,9 @@
-"""tests/test_target_no_intercept.py: the intercept flag of the residual target (R1-7b).
+"""tests/test_target_intercept.py: the intercept flag of the residual target (R1-7b).
 
-    python3 -m pytest tests/test_target_no_intercept.py -q
+The primary Track A target is r - beta'f (no intercept subtracted); the v3 target
+r - alpha_hat - beta'f is kept only as a comparison.
+
+    python3 -m pytest tests/test_target_intercept.py -q
 """
 
 import sys
@@ -31,18 +34,36 @@ def _panel(n=150, t=300, seed=0, drift=None):
     return pd.DataFrame(r, index=idx, columns=[f"S{i}" for i in range(n)]), f
 
 
-def test_default_is_unchanged_and_flag_defaults_to_true():
+def test_primary_target_is_intercept_free_by_default():
     r, f = _panel(n=20, t=200)
     a = compute_residualized_returns(r, f, window=WINDOW)
-    b = compute_residualized_returns(r, f, window=WINDOW, include_intercept=True)
+    b = compute_residualized_returns(r, f, window=WINDOW, include_intercept=False)
     pd.testing.assert_frame_equal(a, b)
+
+
+def test_track_a_builder_defaults_to_the_intercept_free_target():
+    import inspect
+
+    from src.features.build_features import compute_track_a
+    assert inspect.signature(compute_track_a).parameters["include_intercept"].default is False
+
+
+def test_primary_residual_is_return_minus_beta_times_factors():
+    """The default residual equals r - beta'f with beta from the trailing OLS."""
+    r, f = _panel(n=5, t=WINDOW + 5, seed=3)
+    t = WINDOW + 2
+    X = np.column_stack([f.iloc[t - WINDOW:t].to_numpy(), np.ones(WINDOW)])
+    coef = np.linalg.lstsq(X, r.iloc[t - WINDOW:t].to_numpy(), rcond=None)[0]
+    expected = r.iloc[t].to_numpy() - f.iloc[t].to_numpy() @ coef[:-1]
+    got = compute_residualized_returns(r, f, window=WINDOW).iloc[t].to_numpy()
+    assert np.allclose(got, expected, atol=1e-12)
 
 
 def test_removing_the_intercept_adds_back_alpha_hat_exactly():
     """resid_no_int - resid_int = alpha_hat(t), the trailing intercept."""
     r, f = _panel(n=5, t=WINDOW + 5, seed=2)
     with_i = compute_residualized_returns(r, f, window=WINDOW, include_intercept=True)
-    no_i = compute_residualized_returns(r, f, window=WINDOW, include_intercept=False)
+    no_i = compute_residualized_returns(r, f, window=WINDOW)
     t = WINDOW + 2
     X = np.column_stack([f.iloc[t - WINDOW:t].to_numpy(), np.ones(WINDOW)])
     coef = np.linalg.lstsq(X, r.iloc[t - WINDOW:t].to_numpy(), rcond=None)[0]
@@ -63,9 +84,9 @@ def test_residual_uses_only_the_trailing_window_before_t():
     assert np.allclose(d, 9.0 - r.iloc[t].to_numpy(), atol=1e-10)
 
 
-def test_null_world_intercept_target_manufactures_a_negative_trailing_return_ic():
+def test_null_world_with_intercept_target_manufactures_a_negative_trailing_return_ic():
     """With zero true alpha the trailing return is pure estimation noise, which
-    the intercept-subtracting target contains with the opposite sign."""
+    the superseded intercept-subtracting target contains with the opposite sign."""
     r, f = _panel(n=300, t=WINDOW + 120, seed=1)
     with_i = compute_residualized_returns(r, f, window=WINDOW, include_intercept=True)
     no_i = compute_residualized_returns(r, f, window=WINDOW, include_intercept=False)

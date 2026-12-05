@@ -72,3 +72,6 @@ results/
 
 # Superseded run artefacts kept on disk for provenance, never committed
 data/processed/*.parquet.*
+
+# Archived pre-rebuild panels (large, local only)
+data/processed/archive_*/

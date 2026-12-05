@@ -21,6 +21,8 @@ MIN_FREE_MB=1500
 mkdir -p "$LOG_DIR"
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
+# shellcheck source=scripts/chain_lib.sh
+source scripts/chain_lib.sh
 
 disk_guard() {
     local free_mb
@@ -38,23 +40,25 @@ UPSTREAM="data/processed/fdr_results.parquet"
 
 run_stage() {
     local name="$1" limit="$2" output="$3"; shift 3
-    # Restart-safe, but only for output that is NEWER than the upstream input.
-    # An existence-only check silently accepted a B=200 smoke file built from
-    # the pre-correction feature set, which is worse than rerunning.
-    if [ "$output" != "-" ] && [ -s "$output" ]; then
-        if [ "$output" -nt "$UPSTREAM" ]; then
-            say "skip $name (fresh output present: $output)"
-            return 0
-        fi
-        say "$name: output is older than $UPSTREAM — rebuilding"
+    # Restart-safe: skipped only if the checkpoint is newer than the upstream
+    # FDR table AND any output it writes is too. An existence-only check
+    # silently accepted a B=200 smoke file built from the pre-correction
+    # feature set, which is worse than rerunning.
+    if ckpt_valid "$name" "$UPSTREAM" \
+       && { [ "$output" = "-" ] || { [ -s "$output" ] && [ "$output" -nt "$UPSTREAM" ]; }; }; then
+        say "skip $name (checkpoint valid)"
+        return 0
     fi
+    check_stop "$name"
     disk_guard "$name"
+    mark_current "$name"
     say "=== $name start"
-    if ! timeout "$limit" python3 -u "$@" > "$LOG_DIR/${name}.log" 2>&1; then
+    if ! run_limited "$limit" python3 -u "$@" > "$LOG_DIR/${name}.log" 2>&1; then
         say "FAIL: $name, last lines:"
         tail -20 "$LOG_DIR/${name}.log"
         exit 1
     fi
+    ckpt_write "$name"
     say "=== $name done"
 }
 

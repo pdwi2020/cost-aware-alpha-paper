@@ -1,24 +1,25 @@
-"""Track A target WITHOUT the fitted trailing intercept (R1 point 7b).
+"""Track A target WITH the fitted trailing intercept: the v3 target, kept as a comparison.
 
-The deployed target is the compounded 5-day forward FF5+UMD residual
-r - alpha_hat - beta'f, with (alpha_hat, beta) from a trailing 252-day OLS that
-ends the day before. Because alpha_hat is the trailing average return left
-unexplained by the factors, a stock with a high 252-day return has a high
-alpha_hat and so a mechanically LOWER residual: a negative IC for ret_252d /
-mom_12_1 is partly built into the target. This script rebuilds the target as
-r - beta'f (betas still from the trailing regression WITH an intercept, the
-intercept just not subtracted), through the same code path
-(``compute_track_a(include_intercept=False)``) and the same sanitised prices.
+The primary target (``target_track_a`` in features_all.parquet) is the compounded
+5-day forward FF5+UMD residual r - beta'f, with beta from a trailing 252-day OLS
+(estimated with an intercept) that ends the day before. The v3 target also
+subtracted that regression's intercept: r - alpha_hat - beta'f. Because alpha_hat
+is the trailing average return left unexplained by the factors, a stock with a
+high 252-day return has a high alpha_hat and so a mechanically LOWER residual: a
+negative IC for ret_252d / mom_12_1 is partly built into that target. It was
+superseded after the referee's R1-7b point; this script rebuilds it through the
+same code path (``compute_track_a(include_intercept=True)``) and the same
+sanitised prices, so the two definitions differ in that one term only.
 
-``--validate`` also rebuilds the deployed target with the flag on and checks it
-against ``target_track_a`` in features_all.parquet, so the variant is shown to
-differ from the deployed definition only in the one term.
+``--validate`` also rebuilds the primary target with the flag off and checks it
+against ``target_track_a`` in features_all.parquet; it exits non-zero if they
+disagree.
 
 Output (a NEW file; features_all.parquet is not touched):
-    data/processed/target_track_a_no_intercept.parquet
-        MultiIndex (ticker, date), columns target_track_a_no_intercept
+    data/processed/target_track_a_with_intercept.parquet
+        MultiIndex (ticker, date), columns target_track_a_with_intercept
 
-Run:  python3 -u src/features/build_target_no_intercept.py --validate
+Run:  python3 -u src/features/build_target_variant.py --validate
 Expected runtime: about 2-4 minutes per target on this machine.
 """
 
@@ -38,8 +39,8 @@ sys.path.insert(0, str(ROOT))
 
 from src.features import build_features as bf  # noqa: E402
 
-OUT = ROOT / "data" / "processed" / "target_track_a_no_intercept.parquet"
-COL = "target_track_a_no_intercept"
+OUT = ROOT / "data" / "processed" / "target_track_a_with_intercept.parquet"
+COL = "target_track_a_with_intercept"
 
 
 def sanitised_close_wide() -> pd.DataFrame:
@@ -71,27 +72,29 @@ def main(argv=None) -> None:
     factors = bf.load_factors(db)
     close_wide = sanitised_close_wide()
 
-    print("Building the intercept-free target ...")
-    variant = bf.compute_track_a(close_wide, factors, include_intercept=False)
+    print("Building the with-intercept (v3) target ...")
+    variant = bf.compute_track_a(close_wide, factors, include_intercept=True)
     out = to_long(variant, COL).to_frame()
     out.to_parquet(OUT)
     print(f"  saved {OUT.relative_to(ROOT)}  {out.shape}  "
           f"non-NaN {out[COL].notna().mean():.3f}  ({time.time() - t0:.0f}s)")
 
     if args.validate:
-        print("Validating: include_intercept=True against features_all target_track_a ...")
-        deployed = to_long(bf.compute_track_a(close_wide, factors, include_intercept=True),
-                           "rebuilt")
+        print("Validating: include_intercept=False against features_all target_track_a ...")
+        primary = to_long(bf.compute_track_a(close_wide, factors, include_intercept=False),
+                          "rebuilt")
         stored = pd.read_parquet(bf.OUT_DIR / "features_all.parquet",
                                  columns=["target_track_a"])["target_track_a"]
-        j = pd.concat([stored, deployed], axis=1, join="inner").dropna()
+        j = pd.concat([stored, primary], axis=1, join="inner").dropna()
         diff = (j["target_track_a"] - j["rebuilt"]).abs()
         print(f"  rows compared {len(j):,}  max|diff| {diff.max():.3e}  "
               f"share exact(1e-6) {(diff < 1e-6).mean():.4f}")
+        if len(j) == 0 or diff.max() > 1e-6:
+            raise SystemExit("primary target rebuild does not reproduce features_all.target_track_a")
         both = pd.concat([j["rebuilt"], out[COL]], axis=1, join="inner").dropna()
-        print(f"  corr(deployed, no-intercept target) = "
+        print(f"  corr(primary, with-intercept target) = "
               f"{both.corr().iloc[0, 1]:.4f}  "
-              f"mean(deployed - no_intercept) = {(both['rebuilt'] - both[COL]).mean():+.2e}")
+              f"mean(primary - with_intercept) = {(both['rebuilt'] - both[COL]).mean():+.2e}")
     print(f"Total {time.time() - t0:.0f}s")
 
 

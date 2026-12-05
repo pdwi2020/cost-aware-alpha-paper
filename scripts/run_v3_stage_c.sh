@@ -25,6 +25,8 @@ MIN_FREE_MB=1500
 mkdir -p "$LOG_DIR"
 
 say() { echo "[$(date +%H:%M:%S)] $*"; }
+# shellcheck source=scripts/chain_lib.sh
+source scripts/chain_lib.sh
 
 disk_guard() {
     local free_mb
@@ -46,18 +48,21 @@ run_stage() {
     # code while every stage here skipped, so the battery went on reporting
     # books built by the rule that had just been replaced.
     local script="$1"
-    if [ "$output" != "-" ] && [ -s "$output" ] \
+    if ckpt_valid "$name" "$UPSTREAM" && [ "$output" != "-" ] && [ -s "$output" ] \
        && [ "$output" -nt "$UPSTREAM" ] && [ "$output" -nt "$script" ]; then
-        say "skip $name (fresh output present: $output)"
+        say "skip $name (checkpoint valid)"
         return 0
     fi
+    check_stop "$name"
     disk_guard "$name"
+    mark_current "$name"
     say "=== $name start"
-    if ! timeout "$limit" python3 -u "$@" > "$LOG_DIR/${name}.log" 2>&1; then
+    if ! run_limited "$limit" python3 -u "$@" > "$LOG_DIR/${name}.log" 2>&1; then
         say "FAIL: $name, last lines:"
         tail -25 "$LOG_DIR/${name}.log"
         return 1
     fi
+    ckpt_write "$name"
     say "=== $name done"
 }
 

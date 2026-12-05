@@ -1,13 +1,15 @@
-"""IS net Sharpe of the deployed recipe re-run on the intercept-free target (R1-7b).
+"""IS net Sharpe of the deployed recipe re-run on the v3 (with-intercept) target.
 
-Deployed recipe: BH-selected features, weights = sign(IC_bar) x mean|SHAP|,
-weekly rebalance, base costs (3 bps half-spread, eta = 0.10), Screen 0, IS
-2013-2021. Here the BH set and the signs come from ``fdr_no_intercept.parquet``
-and the SHAP weights from ``shap_summary_no_intercept.parquet`` (both produced on
-``target_track_a_no_intercept``); everything else is the deployed code path.
+A comparison with the primary book (R1-7b). Recipe: BH-selected features,
+weights = sign(IC_bar) x mean|SHAP|, weekly rebalance, base costs (3 bps
+half-spread, eta = 0.10), Screen 0, IS 2013-2021. Here the BH set and the signs
+come from ``fdr_with_intercept.parquet`` and the SHAP weights from
+``shap_summary_with_intercept.parquet`` (both produced on
+``target_track_a_with_intercept``); everything else is the deployed code path.
 
-Run (after run_fdr_no_intercept.py and shap_analysis.py --no-intercept-target):
-    python3 -u src/fdr/run_no_intercept_book.py
+Needs the with-intercept retrain, which the full chain does not run. Run
+(after run_fdr_with_intercept.py and shap_analysis.py --with-intercept-target):
+    python3 -u src/fdr/run_with_intercept_book.py
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from src.fdr import run_pbo_selection_path as sp
 from src.fdr.dsr import deflated_sharpe
 
 PROC = ROOT / "data" / "processed"
-NS = "fdr_no_intercept.track_a"
+NS = "fdr_with_intercept.track_a"
 
 
 def log(msg: str) -> None:
@@ -36,19 +38,19 @@ def log(msg: str) -> None:
 
 
 def main() -> dict:
-    fdr = pd.read_parquet(PROC / "fdr_no_intercept.parquet")
+    fdr = pd.read_parquet(PROC / "fdr_with_intercept.parquet")
     track_fdr = pd.DataFrame({
         "feature": fdr["feature"],
-        "ic_bar": fdr["ic_bar_no_intercept"],
-        "bh_rejected": fdr["bh_rejected_no_intercept"],
-        "bhy_rejected": fdr["bhy_rejected_no_intercept"],
+        "ic_bar": fdr["ic_bar_with_intercept"],
+        "bh_rejected": fdr["bh_rejected_with_intercept"],
+        "bhy_rejected": fdr["bhy_rejected_with_intercept"],
     })
-    shap = pd.read_parquet(PROC / "shap_summary_no_intercept.parquet")
+    shap = pd.read_parquet(PROC / "shap_summary_with_intercept.parquet")
     shap = shap.loc[shap["track"] == "track_a"].groupby("feature")["mean_abs_shap"].mean()
 
     feats = sp.selected_features("bh", track_fdr)
     weights = sp.signal_weights(feats, "shap", track_fdr, shap)
-    log(f"BH-selected under the intercept-free target ({len(feats)}):")
+    log(f"BH-selected under the with-intercept target ({len(feats)}):")
     log(weights.sort_values(key=abs, ascending=False).round(4).to_string())
 
     feat_df = pd.read_parquet(sp.FEAT_PATH)
@@ -69,8 +71,7 @@ def main() -> dict:
             g = book[col].to_numpy(dtype=float)
             out["is_gross_sharpe"] = float(np.sqrt(252) * g.mean() / g.std(ddof=1))
     out["dsr_n54"] = deflated_sharpe(r, 54)["dsr"]
-    log(f"\nIS net Sharpe (intercept-free target recipe) = {out['is_net_sharpe']:+.4f}  "
-        f"(deployed +0.1875)   DSR(N=54)={out['dsr_n54']:.4f}")
+    log(f"\nIS net Sharpe (with-intercept target recipe) = {out['is_net_sharpe']:+.4f}  DSR(N=54)={out['dsr_n54']:.4f}")
 
     for k in ("n_features", "is_net_sharpe", "is_net_ann_return", "dsr_n54"):
         manifest.record(f"{NS}.composite.{k}", out[k], stage="backtest", track="A",

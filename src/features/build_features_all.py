@@ -50,6 +50,7 @@ load_dotenv(ROOT / ".env")
 
 from src.data.universe_builder import get_universe_tickers
 from src.data.screen0 import screen0_eligibility, trailing_adv_usd, survivorship_delta
+from src.features.clean_prices import reconstruct_clean_prices
 from src.features.tier2_extended import build_tier2_features
 from src.features.feature_spec import feature_columns as _feature_columns
 
@@ -111,7 +112,7 @@ def _sanitize_ohlcv_for_tier2(daily: pd.DataFrame, cap: float) -> pd.DataFrame:
     """Winsorise the daily bar for Tier-2 feature building.
 
     Used specifically for overnight_gap (open_T / close_{T-1} - 1) in Tier-2.
-    The original `close` is replaced with close_clean = first × cumprod(1 + r_clean)
+    The original `close` is replaced with close_clean = first_valid_close × cumprod(1 + r_clean)
     where r_clean = clip(pct_change(close), -cap, +cap).
 
     The WHOLE bar is rescaled by the per-day factor close_clean / close_raw, not
@@ -132,15 +133,10 @@ def _sanitize_ohlcv_for_tier2(daily: pd.DataFrame, cap: float) -> pd.DataFrame:
     """
     daily = daily.copy()
     close_w = daily.pivot(index="date", columns="ticker", values="close")
-    r_raw = close_w.pct_change(fill_method=None)
-    n_clipped = int((r_raw.abs() > cap).sum().sum())
+    close_clean_w, _, clipped = reconstruct_clean_prices(close_w, cap)
+    n_clipped = int(clipped.sum().sum())
     if n_clipped > 0:
         print(f"  [T2 sanitize] Clipping {n_clipped} (ticker,day) cells with |ret|>{cap:.0%}")
-    r_clean = r_raw.clip(lower=-cap, upper=cap)
-    first_close = close_w.iloc[0]
-    growth = (1.0 + r_clean.fillna(0.0)).cumprod()
-    close_clean_w = growth.multiply(first_close, axis="columns")
-    close_clean_w[close_w.isna()] = np.nan
 
     factor_w = (close_clean_w / close_w).replace([np.inf, -np.inf], np.nan)
 

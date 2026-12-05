@@ -54,6 +54,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.backtest.portfolio import PortfolioSimulator
 from src.backtest.generate_signals import build_signal_weights, generate_composite_signal
+from src.features.clean_prices import reconstruct_clean_prices
 
 # ── Paths ────────────────────────────────────────────────────────────────────
 FDR_PATH    = ROOT / "data" / "processed" / "fdr_results.parquet"
@@ -80,35 +81,6 @@ def sep(title="", width=65):
         log(f"\n{'─'*5} {title} {'─'*(max(0, width - 7 - len(title)))}")
     else:
         log("─" * width)
-
-
-def build_clean_price_series(close_wide: pd.DataFrame, cap: float = SANITIZE_CAP):
-    """
-    Build cleaned price proxy (mirrors run_baselines.build_clean_prices).
-
-    Algorithm
-    ---------
-    1. r_raw  = close_wide.pct_change(fill_method=None)
-    2. r_clean = r_raw.clip(-cap, +cap)
-    3. close_clean = first_close * cumprod(1 + r_clean)   [first_close = close_wide.iloc[0]]
-
-    Returns
-    -------
-    close_clean : pd.DataFrame  — same shape as close_wide
-    r_clean     : pd.DataFrame  — the clipped return series (= pct_change(close_clean))
-    n_clipped   : int           — total (ticker,day) cells clipped
-    mask_big    : pd.DataFrame  — boolean mask of clipped cells
-    """
-    r_raw     = close_wide.pct_change(fill_method=None)
-    mask_big  = r_raw.abs() > cap
-    n_clipped = int(mask_big.sum().sum())
-    r_clean   = r_raw.clip(lower=-cap, upper=cap)
-
-    first_close  = close_wide.iloc[0]
-    growth       = (1.0 + r_clean.fillna(0.0)).cumprod()
-    close_clean  = growth.multiply(first_close, axis="columns")
-    close_clean[close_wide.isna()] = np.nan
-    return close_clean, r_clean, n_clipped, mask_big
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -216,9 +188,8 @@ def main():
     close_wm    = sub_warmup.pivot(index="date", columns="ticker", values="close")
     volume_wm   = sub_warmup.pivot(index="date", columns="ticker", values="volume")
 
-    close_clean, r_clean_all, n_clipped_total, mask_big_all = build_clean_price_series(
-        close_wm, SANITIZE_CAP
-    )
+    close_clean, r_clean_all, mask_big_all = reconstruct_clean_prices(close_wm, SANITIZE_CAP)
+    n_clipped_total = int(mask_big_all.sum().sum())
 
     # Count clips in OOS window only
     oos_idx_wm   = (close_clean.index >= pd.Timestamp(HOLDOUT_START)) & \

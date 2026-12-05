@@ -3,7 +3,7 @@
 Why
 ---
 `_sanitize_ohlcv_for_tier2` winsorises daily returns at +/-50% and rebuilds the
-close as first_close * cumprod(1 + clipped_return). It used to rebuild only the
+close as first_valid_close * cumprod(1 + clipped_return). It used to rebuild only the
 close, leaving `open` on the original basis, while `overnight_gap` is
 open_t / close_{t-1} - 1. From a ticker's first clipped day onward the two legs
 therefore differed by the constant cumulative clip factor, so every later

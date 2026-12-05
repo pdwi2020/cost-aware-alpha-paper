@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT))
 
 import src.manifest as manifest
 from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
+from src.backtest import exploratory_ledger
 from src.backtest.oos_inference import B_BOOT, inference_manifest_items, window_inference
 from src.backtest.generate_signals import (
     build_signal_weights,
@@ -120,8 +121,20 @@ def main(argv=None):
     ap.add_argument("--end", default=HOLDOUT_END)
     ap.add_argument("--label", default="locked_oos_2025",
                     help="manifest namespace and output suffix for this window")
+    ap.add_argument("--log-exploratory", metavar="REASON", default=None,
+                    help="after a successful run, append this evaluation to "
+                         "results/exploratory_window_log.json with REASON. Required "
+                         "for any window that reaches the forward holdout "
+                         f"(end >= {exploratory_ledger.FORWARD_START}); such a window is "
+                         "exploratory and never goes through run_forward_holdout.py")
     args = ap.parse_args(argv)
     start_w, end_w = args.start, args.end
+    if exploratory_ledger.touches_forward_window(end_w) and not args.log_exploratory:
+        raise SystemExit(
+            f"REFUSED: {start_w}..{end_w} reaches the forward holdout "
+            f"(from {exploratory_ledger.FORWARD_START}). Pass --log-exploratory REASON so the "
+            "evaluation is disclosed in results/exploratory_window_log.json."
+        )
 
     log(f"=== Window evaluation: {args.label} ===\n")
     log(f"  Window: {start_w} → {end_w}")
@@ -203,7 +216,7 @@ def main(argv=None):
 
         metrics = sim.compute_metrics(pnl_df.drop(columns="track"))
 
-        log(f"\n  Holdout Results ({HOLDOUT_START} to {HOLDOUT_END}):")
+        log(f"\n  Window results ({start_w} to {end_w}):")
         log(f"    Gross Sharpe : {metrics.get('gross_pnl_sharpe', float('nan')):+.3f}")
         log(f"    Net   Sharpe : {metrics.get('net_pnl_sharpe', float('nan')):+.3f}")
         log(f"    Gross Annual : {metrics.get('gross_pnl_annual', float('nan'))*100:+.2f}%")
@@ -320,6 +333,9 @@ def main(argv=None):
     pd.DataFrame(all_metrics).to_parquet(out_metrics, index=False)
     log(f"\nSaved → {out_metrics}")
     log(f"Saved holdout P&L → {OUT_PNL.parent}/holdout_pnl_track_*.parquet")
+    if args.log_exploratory:
+        entry = exploratory_ledger.append_entry(start_w, end_w, args.label, args.log_exploratory)
+        log(f"Logged exploratory evaluation: {entry['window']} ({entry['spec_version']})")
     log(f"Total elapsed: {time.time()-t0:.1f}s")
 
 

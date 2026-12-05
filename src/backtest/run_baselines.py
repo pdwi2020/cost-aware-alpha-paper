@@ -15,7 +15,7 @@ COHERENCE FIX (Option A)
 A single cleaned price series (close_clean) is derived by:
   1. Computing raw daily returns r = close.pct_change()
   2. Clipping to ±SANITIZE_CAP (default 50%)
-  3. Reconstructing prices: close_clean = first_close * cumprod(1 + r_clean)
+  3. Reconstructing prices: close_clean = first_valid_close * cumprod(1 + r_clean)
 This ensures signals (momentum, reversal) and realized P&L both use the
 SAME artifact-free data — eliminating the prior mismatch where signals
 saw raw +445% jumps but P&L was capped at ±50%.
@@ -47,6 +47,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
+from src.features.clean_prices import reconstruct_clean_prices
 from src.backtest.generate_signals import build_signal_weights, generate_composite_signal
 
 OHLCV_PATH  = ROOT / "data" / "processed" / "daily_ohlcv_v3.parquet"
@@ -98,46 +99,6 @@ SANITIZE_CAP = 0.50   # ±50%
 
 
 def log(msg): print(msg, flush=True)
-
-
-def build_clean_prices(close_w: pd.DataFrame, cap: float) -> tuple:
-    """Reconstruct a clean price series by cumulatively compounding clipped returns.
-
-    This is the COHERENT sanitization path (Option A):
-      1. r_raw  = close_w.pct_change()           — raw daily simple returns
-      2. r_clean = r_raw.clip(-cap, +cap)         — clip artifact moves
-      3. close_clean[t] = close_w.iloc[0] * prod_{s=1..t}(1 + r_clean[s])
-
-    Using close_clean for BOTH signal construction AND realized P&L guarantees
-    that no position is opened based on an artifact price move that the P&L
-    side has already capped.  This eliminates the prior signal-vs-P&L mismatch.
-
-    Returns
-    -------
-    close_clean : pd.DataFrame   — cleaned price proxy (same shape as close_w)
-    r_clean     : pd.DataFrame   — the clipped daily returns (= pct_change of close_clean)
-    n_clipped   : int            — number of (ticker, day) cells clipped
-    """
-    r_raw = close_w.pct_change(fill_method=None)
-    n_clipped = int((r_raw.abs() > cap).sum().sum())
-    if n_clipped > 0:
-        log(f"  [build_clean_prices] Clipped {n_clipped} (ticker,day) cells "
-            f"with |raw_ret| > {cap:.0%} to ±{cap:.0%}")
-
-    r_clean = r_raw.clip(lower=-cap, upper=cap)
-
-    # Reconstruct price proxy: start from the first valid close level per ticker,
-    # then compound the cleaned returns forward.
-    # first_row is the row of raw close prices before any pct_change NaN.
-    first_close = close_w.iloc[0]                     # Series (ticker → price)
-    # growth factor from first valid row
-    growth = (1.0 + r_clean.fillna(0.0)).cumprod()   # (date × ticker)
-    # Restore first row to exact original close (growth[0] = 1.0 after fillna)
-    close_clean = growth.multiply(first_close, axis="columns")
-    # Keep NaN where original close was NaN (new ticker, delisted gap, etc.)
-    close_clean[close_w.isna()] = np.nan
-
-    return close_clean, r_clean, n_clipped
 
 
 def build_returns_vol_adv(ohlcv, tickers, start, end, close_clean_full=None):
@@ -288,7 +249,11 @@ def main():
     total_clip_oos = 0
     if sanitize:
         log(f"Building cleaned price proxy (clip ±{cap:.0%}) over full history …")
-        close_clean, r_clean_full, total_clip_all = build_clean_prices(close_w_raw, cap)
+        close_clean, r_clean_full, clipped_all = reconstruct_clean_prices(close_w_raw, cap)
+        total_clip_all = int(clipped_all.sum().sum())
+        if total_clip_all > 0:
+            log(f"  [clean prices] Clipped {total_clip_all} (ticker,day) cells "
+                f"with |raw_ret| > {cap:.0%} to ±{cap:.0%}")
         log(f"  Total cells clipped (full history from 2012): {total_clip_all}")
         # Count IS vs OOS clips from raw returns
         r_raw_full = close_w_raw.pct_change(fill_method=None)

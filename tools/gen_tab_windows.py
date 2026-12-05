@@ -24,6 +24,10 @@ OUT_CAP = ROOT / "paper" / "tab_capacity.tex"
 OUT_CAP_ETA = ROOT / "paper" / "tab_capacity_eta.tex"
 OUT_INF = ROOT / "paper" / "tab_oos_inference.tex"
 IS_DAYS = 2267   # in-sample trading days, 2013-2021 (tab:oos)
+# The v4 model scored on the forward window by run_holdout.py. Exploratory and
+# non-confirmatory (results/exploratory_window_log.json); the confirmatory
+# forward result is the v3 touch under "forward.*".
+EXPLORATORY_FORWARD = "window.exploratory_forward_2025_08_2026_03"
 
 
 def need(key):
@@ -57,6 +61,16 @@ def windows_table() -> None:
             f"${need(f'{stem}.annual_turnover'):.1f}\\times$ & "
             f"${need(f'{stem}.mds_ann'):.2f}$ \\\\"
         )
+    stem = f"{EXPLORATORY_FORWARD}.track_a"
+    rows.append(
+        "Forward 2025-08--2026-03, v4 model (exploratory) & "
+        f"{int(need(f'{stem}.n_days'))} & ${need(f'{stem}.gross_sharpe'):+.3f}$ & "
+        f"${need(f'{stem}.net_sharpe'):+.3f}$ & "
+        f"${need(f'{stem}.net_annual_pct'):+.1f}$ & "
+        f"${need(f'{stem}.cost_drag_bps'):.0f}$ & "
+        f"${need(f'{stem}.annual_turnover'):.1f}\\times$ & "
+        f"${need(f'{stem}.mds_ann'):.2f}$ \\\\"
+    )
     # The forward window is the single pre-committed touch, so it is set in bold.
     f_net = need("forward.track_a.net_sharpe")
     rows.append(
@@ -78,8 +92,9 @@ def windows_table() -> None:
          configuration (weekly rebalancing, spread~$=3\\bps$, $\\eta=0.10$,
          one cost model). MDS is the minimum detectable annualised Sharpe at 5\\% size
          and 80\\% power, $(z_{{0.975}}+z_{{0.80}})\\sqrt{{252/T}}$ with $T$ the
-         number of trading days in the window. The forward window is the single pre-committed
-         touch of Section~\\ref{{sec:forward}}.}}
+         number of trading days in the window. The bold forward row is the single
+         pre-committed touch of Section~\\ref{{sec:forward}} (spec v3 model); the
+         v4-model row on the same window is exploratory and non-confirmatory.}}
 \\label{{tab:oos}}
 \\begin{{adjustbox}}{{max width=\\textwidth}}
 \\begin{{tabular}}{{lccccccc}}
@@ -187,6 +202,7 @@ def oos_inference_table() -> None:
         "window.exploratory_2022_2024": ("Exploratory 2022--24", 753),
         "window.locked_oos_2025": ("Locked 2025 (Jan--Jul)", 144),
         "forward": ("Forward 2025-08--2026-03", None),
+        EXPLORATORY_FORWARD: ("Forward 2025-08--2026-03, v4 model (exploratory)", None),
     }
     klass = {"practically_null": "Practically null", "inconclusive": "Inconclusive",
              "significantly_negative": "Significantly negative",

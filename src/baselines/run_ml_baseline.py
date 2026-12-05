@@ -71,6 +71,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
+from src.checkpoint import CHECKPOINT_ROOT, Checkpoints, stamp_of
 from src.features.feature_spec import feature_columns as _feature_columns
 
 # ---------------------------------------------------------------------------
@@ -386,6 +387,30 @@ def build_returns_vol_adv(ohlcv: pd.DataFrame, tickers: list, start: str, end: s
 # Main
 # ---------------------------------------------------------------------------
 
+def _signals_checkpointed(ckpt, track, feat_df, target_col, feature_cols):
+    """``build_signals`` for one track, reusing the saved result after an interruption.
+
+    The fit is about half an hour per track. Both random draws (training
+    subsample, model seeds) are seeded from SEED inside ``build_signals``, so the
+    saved and the recomputed signals are identical.
+    """
+    models = ("rf", _XGB_LABEL)
+    saved = {(kind, m): ckpt.load_frame(f"{track}_{kind}_{m}")
+             for kind in ("oos", "is") for m in models}
+    if all(v is not None for v in saved.values()):
+        log(f"  [{track}] signals reused from checkpoint")
+        return ({m: saved[("oos", m)] for m in models},
+                {m: saved[("is", m)] for m in models})
+    oos_signals, is_signals = build_signals(
+        feat_df, target_col, feature_cols,
+        OOS_START, OOS_END, IS_EVAL_START, IS_EVAL_END,
+    )
+    for kind, sigs in (("oos", oos_signals), ("is", is_signals)):
+        for name, frame in sigs.items():
+            ckpt.save_frame(f"{track}_{kind}_{name}", frame)
+    return oos_signals, is_signals
+
+
 def main() -> None:
     log("=" * 65)
     log("  Naïve ML Ensemble Baseline — RF and " + _XGB_LABEL)
@@ -436,6 +461,7 @@ def main() -> None:
 
     all_return_records = []
     all_metric_records = []
+    ckpt = Checkpoints(CHECKPOINT_ROOT / "ml_baseline", stamp_of(FEAT_PATH))
 
     def _evaluate_window(
         track: str,
@@ -503,10 +529,8 @@ def main() -> None:
 
         # --- Train on IS (2010-2021), predict OOS + IS-eval simultaneously ---
         t_sig = time.time()
-        oos_signals, is_signals = build_signals(
-            feat_df, target_col, feature_cols,
-            OOS_START, OOS_END, IS_EVAL_START, IS_EVAL_END,
-        )
+        oos_signals, is_signals = _signals_checkpointed(
+            ckpt, track, feat_df, target_col, feature_cols)
         log(f"\n  Model fitting + signal generation: {time.time() - t_sig:.1f}s")
 
         for model_name in ["rf", _XGB_LABEL]:

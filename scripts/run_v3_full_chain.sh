@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# run_v3_full_chain.sh — everything downstream of the feature panel, in order.
+# run_v3_full_chain.sh -- everything downstream of the feature panel, in order.
 #
 # Written after a corr_* source fix forced a second full re-run: issuing the
 # stages one at a time is error-prone, and the ordering constraints are real
 # (Stage A waits on the walk-forward, Stage B consumes Stage A's selections,
 # the windows consume Stage B's sensitivity grid).
 #
-# Assumes data/processed/features_all.parquet is already current. Each stage
-# script has its own freshness guard, so completed work is skipped on a restart.
+# Assumes data/processed/features_all.parquet is already current (the v4 panel:
+# first-valid-close price reconstruction, intercept-free Track A target).
 #
-#   bash scripts/run_v3_full_chain.sh
+# Checkpointed: every finished stage writes results/staging/checkpoints/<stage>.done
+# and a restart skips it (see scripts/chain_lib.sh); the long stages also keep
+# unit checkpoints (walk-forward folds, SHAP folds, PBO configurations, ML
+# baseline tracks). Pause, resume and stop with scripts/chain_ctl.sh.
+#
+#   bash scripts/run_v3_full_chain.sh                 # run / resume
+#   bash scripts/run_v3_full_chain.sh --from STAGE    # force a re-run from STAGE onward
+#   bash scripts/run_v3_full_chain.sh --reset         # forget every checkpoint first
 
 set -uo pipefail
 cd "$HOME/ML_Paper" || exit 1
@@ -17,41 +24,75 @@ cd "$HOME/ML_Paper" || exit 1
 LOG_DIR="results/staging"
 mkdir -p "$LOG_DIR"
 say() { echo "[$(date +%H:%M:%S)] $*"; }
+# shellcheck source=scripts/chain_lib.sh
+source scripts/chain_lib.sh
 
-PANEL="data/processed/features_all.parquet"
+PANEL="$CHAIN_PANEL"
 [ -f "$PANEL" ] || { say "ABORT: $PANEL missing"; exit 1; }
 
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --reset) clear_all; say "all checkpoints cleared" ;;
+        --from)  shift; clear_from "${1:?--from needs a stage}" || exit 2
+                 say "checkpoints cleared from $1 onward" ;;
+        *) echo "usage: $0 [--reset] [--from STAGE]" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+# step <name> <active-seconds limit> <command...>
+# Skipped when its checkpoint is valid; the checkpoint is written only on success.
 step() {
     local name="$1" limit="$2"; shift 2
+    if ckpt_valid "$name"; then say "skip $name (checkpoint valid)"; return 0; fi
+    check_stop "$name"
+    mark_current "$name"
     say "=== $name start"
-    if ! timeout "$limit" "$@" > "$LOG_DIR/${name}.log" 2>&1; then
+    if ! run_limited "$limit" "$@" > "$LOG_DIR/${name}.log" 2>&1; then
         say "FAIL: $name (see $LOG_DIR/${name}.log)"
         tail -20 "$LOG_DIR/${name}.log"
         exit 1
     fi
+    ckpt_write "$name"
     say "=== $name done"
+}
+
+# stage_script <label> <script>: a stage script checkpoints its own leaf stages.
+stage_script() {
+    local label="$1" script="$2" rc
+    check_stop "$label"
+    say "=== $label start"
+    bash "$script" > "$LOG_DIR/${label}_driver.log" 2>&1; rc=$?
+    if [ "$rc" -eq "$STOP_RC" ]; then say "STOP: $label paused at a stage boundary"; exit "$STOP_RC"; fi
+    if [ "$rc" -ne 0 ]; then
+        say "FAIL: $label (rc=$rc)"; tail -20 "$LOG_DIR/${label}_driver.log"; exit 1
+    fi
+    say "=== $label done"
 }
 
 # ---------------------------------------------------------------------------
 # 1. Walk-forward, then Stage A (which waits for the walk-forward to exit).
-# The stale IC file is removed first: Stage A's presence check is
-# existence-only, so a leftover file from the previous panel would pass it.
+# The IC file's freshness is checked as well as the checkpoint: Stage A's own
+# presence check is existence-only, so a leftover from a previous panel would
+# pass it silently.
 # ---------------------------------------------------------------------------
 IC="data/processed/ic_by_fold.parquet"
-if [ -s "$IC" ] && [ "$IC" -nt "$PANEL" ]; then
-    say "skip walk_forward_v3 (fresh $IC present)"
-else
-    # Remove a stale file first: Stage A's presence check is existence-only, so
-    # a leftover from a previous panel would pass it silently.
-    rm -f "$IC"
-    step walk_forward_v3 14400 python3 -u src/models/run_walk_forward.py
+if [ ! -s "$IC" ] || [ ! "$IC" -nt "$PANEL" ]; then
+    rm -f "$IC" "$CKPT_DIR/walk_forward_v3.done"
 fi
+# Per-fold checkpoints inside the stage keep finished folds across a restart.
+step walk_forward_v3 14400 python3 -u src/models/run_walk_forward.py
 
-say "=== stage_a start"
-if ! bash scripts/run_v3_stage_a.sh > "$LOG_DIR/stage_a_driver.log" 2>&1; then
-    say "FAIL: stage_a"; tail -20 "$LOG_DIR/stage_a_driver.log"; exit 1
-fi
-say "=== stage_a done"
+stage_script stage_a scripts/run_v3_stage_a.sh
+
+# Stage A's counts are expected to change when the panel or the target
+# definition changes, so no v3 count is asserted here. What must hold on any
+# panel: 30 features per track, BHY never rejects more than BH, and the FDR
+# table is the one the manifest recorded. The pinned v4 counts
+# (config/expected_fdr_counts.json) are enforced by search_adjusted below,
+# which also recomputes BH/BHY from the stored p-values and stops on any
+# mismatch.
+step stage_a_consistency 300 python3 -u scripts/check_stage_a_consistency.py
 
 step search_adjusted 3600 python3 -u src/fdr/run_search_adjusted_fdr.py
 # The table and macros are rendered straight from the run's JSON. They were
@@ -59,45 +100,66 @@ step search_adjusted 3600 python3 -u src/fdr/run_search_adjusted_fdr.py
 # the previous vintage's counts while the JSON beside it held the current ones.
 step tab_search_adjusted 300 python3 -u tools/gen_tab_search_adjusted.py
 
+# The v3 (with-intercept) target as a comparison: rebuild it, check that the
+# primary target rebuilds to the stored column, and test it. No retraining.
+step with_intercept_target 1800 python3 -u src/features/build_target_variant.py --validate
+step with_intercept_fdr 1800 python3 -u src/fdr/run_fdr_with_intercept.py
+
 # ---------------------------------------------------------------------------
 # 2. Stage B (TA-FDR, PBO, costs, backtests) and Stage C (battery).
 # ---------------------------------------------------------------------------
-say "=== stage_b start"
-if ! bash scripts/run_v3_stage_b.sh > "$LOG_DIR/stage_b_driver.log" 2>&1; then
-    say "FAIL: stage_b"; tail -20 "$LOG_DIR/stage_b_driver.log"; exit 1
-fi
-say "=== stage_b done"
+stage_script stage_b scripts/run_v3_stage_b.sh
 
 # Stage B runs TA-FDR; its table is rendered here, for the same reason
 # tab_search_adjusted is. Table 6 once held the superseded v2 p-values, the
 # exact numbers a reviewer had cited as evidence the old null was invalid,
 # beside a v3 parquet that disagreed with every one of them.
 step tab_ta_fdr 300 python3 -u tools/gen_tab_ta_fdr.py
+# After TA-FDR: the case study also records the Screen 2 figures from it.
+step feature_anatomy 1800 python3 -u src/fdr/record_feature_anatomy.py
+# After the selection-path PBO (Stage B): the deflated Sharpe table and the
+# walk-forward variant of the PBO.
+step dsr 1800 python3 -u src/fdr/run_dsr.py
+step pbo_walk_forward 7200 python3 -u src/fdr/run_pbo_selection_path_wf.py
 
-say "=== stage_c start"
-if ! bash scripts/run_v3_stage_c.sh > "$LOG_DIR/stage_c_driver.log" 2>&1; then
-    say "FAIL: stage_c"; tail -20 "$LOG_DIR/stage_c_driver.log"; exit 1
-fi
-say "=== stage_c done"
+stage_script stage_c scripts/run_v3_stage_c.sh
 
 # ---------------------------------------------------------------------------
 # 3. Windows and capacity. run_holdout writes the IS leg too, so it must come
 # after the sensitivity grid that Stage B builds.
+#
+# None of these windows is a confirmatory test of the v4 model. The only
+# pre-committed test is the v3 forward touch (results/forward_touch_log.json).
+# Every window evaluated here is therefore disclosed in
+# results/exploratory_window_log.json, and the forward window is scored by
+# run_holdout.py, never by run_forward_holdout.py.
 # ---------------------------------------------------------------------------
-step holdout_locked 3600 python3 -u src/backtest/run_holdout.py
+step holdout_locked 3600 python3 -u src/backtest/run_holdout.py \
+    --log-exploratory "Spec v4 model (first-valid-close panel, intercept-free target) re-evaluated on the 2025 window locked under spec v2/v3. Exploratory, non-confirmatory."
 step holdout_exploratory 3600 python3 -u src/backtest/run_holdout.py \
-    --start 2022-01-01 --end 2024-12-31 --label exploratory_2022_2024
+    --start 2022-01-01 --end 2024-12-31 --label exploratory_2022_2024 \
+    --log-exploratory "Spec v4 model evaluated on the 2022-2024 window, already used for exploratory evaluation under spec v3. Exploratory, non-confirmatory."
+step holdout_exploratory_forward 3600 python3 -u src/backtest/run_holdout.py \
+    --start 2025-08-01 --end 2026-03-31 --label exploratory_forward_2025_08_2026_03 \
+    --log-exploratory "Spec v4 model evaluated on the v3 forward window after the price-reconstruction fix and the switch to the intercept-free target. The window was scored twice under spec v3 (results/forward_touch_log.json), which remains the only pre-committed test. Exploratory, non-confirmatory; not run through run_forward_holdout.py."
 step aum_sweep 3600 python3 -u src/backtest/run_aum_sweep.py
 step turnover_decomp 3600 python3 -u src/backtest/run_turnover_decomp.py
 step r3b_cross_universe 3600 python3 -u src/backtest/run_r3b_cross_universe.py
 step aci 3600 python3 -u src/calibration/run_aci.py
 
 # ---------------------------------------------------------------------------
-# 4. Manifest, macros, figures.
+# 4. Manifest, tables, macros, figures.
 # ---------------------------------------------------------------------------
+step universe_funnel 1800 python3 -u src/data/record_universe_funnel.py
 step record_synthesis 1800 python3 -u tools/record_synthesis.py
+step tab_windows 300 python3 -u tools/gen_tab_windows.py
+step tab_universe_funnel 300 python3 -u tools/gen_tab_universe_funnel.py
+step tab_baselines 300 python3 -u tools/gen_tab_baselines.py
+step tab_rebal 300 python3 -u tools/gen_tab_rebal.py
 step regenerate_numbers 600 python3 -u tools/regenerate_numbers.py
 step make_figures 3600 python3 -u src/figures/make_figures.py
 
+rm -f "$CURRENT_FILE"
 say "=== FULL CHAIN COMPLETE"
-say "next: tools/check_coherence.py, then the manuscript sync, then the forward touch"
+say "next: tools/check_coherence.py, then the manuscript sync"
+say "the forward holdout was NOT touched; its v3 result stays the only pre-committed test"

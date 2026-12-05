@@ -217,8 +217,17 @@ class ModelSuite:
         features: pd.DataFrame,
         targets: pd.Series,
         fold_dates: list,
+        checkpoints=None,
+        unit_prefix: str = "",
     ) -> pd.DataFrame:
         """Walk-forward loop. Returns DataFrame: index=fold_id, columns=model names.
+
+        With ``checkpoints`` (a ``src.checkpoint.Checkpoints``) each completed
+        fold's ICs are saved under ``<unit_prefix><fold_id>`` and a fold whose
+        checkpoint is current is not refitted. Folds are independent: the one
+        random draw (grid subsample) is seeded from ``self.seed`` inside the
+        fold, so a resumed run returns the same numbers as an uninterrupted one.
+        Skipped folds do not populate ``self._fitted``.
 
         If `features` contains an `s0_eligible` column, only rows where
         s0_eligible is truthy are included in training and test sets, matching
@@ -227,6 +236,12 @@ class ModelSuite:
         records = []
         for fd in fold_dates:
             fid = fd["fold_id"]
+            cached = checkpoints.load_json(f"{unit_prefix}{fid}") if checkpoints else None
+            if cached is not None:
+                print(f"\n  Fold {fid}: checkpoint reused", flush=True)
+                self._fold_ics[fid] = cached
+                records.append({"fold": fid, **cached})
+                continue
             print(f"\n  Fold {fid}  train={fd['train_start']}→{fd['train_end']}  "
                   f"test={fd['test_start']}→{fd['test_end']}", flush=True)
 
@@ -254,6 +269,8 @@ class ModelSuite:
             for name, val in fold_ic.items():
                 print(f"    IC {name:<12s} = {val:+.4f}", flush=True)
             print(f"    fold time: {fold_elapsed:.0f}s", flush=True)
+            if checkpoints:
+                checkpoints.save_json(f"{unit_prefix}{fid}", fold_ic)
             records.append({"fold": fid, **fold_ic})
 
         return pd.DataFrame(records).set_index("fold")
@@ -316,13 +333,14 @@ class ModelSuite:
             m = LogisticRegression(
                 C=c, penalty="l2", max_iter=self.cfg["logistic"]["max_iter"],
                 solver="saga", n_jobs=-1,      # saga scales better to large N
+                random_state=self.seed,        # saga shuffles; unseeded it was irreproducible
             ).fit(X_tv, y_tv_bin)
             s = ic(m.predict_proba(X_vl)[:, 1], y_vl)
             if not np.isnan(s) and s > best_ic:
                 best_ic, best_c = s, c
         return LogisticRegression(
             C=best_c, penalty="l2", max_iter=self.cfg["logistic"]["max_iter"],
-            solver="saga", n_jobs=-1,
+            solver="saga", n_jobs=-1, random_state=self.seed,
         ).fit(X_full, y_full_bin)
 
     def _best_rf(self, X_tv, y_tv, X_vl, y_vl, X_full, y_full):
