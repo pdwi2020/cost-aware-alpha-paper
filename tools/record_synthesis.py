@@ -164,7 +164,10 @@ def record_rebal_grid() -> None:
 
     Daily and weekly are deliberately re-derived too, and disagreement with the
     keys the backtest stages wrote is an error rather than a warning: the two
-    paths must be computing the same book at the same costs.
+    paths must be computing the same book at the same costs. A key whose
+    current entry came from this grid (``meta.source``) is a previous run of
+    this same path, not a second path, so it is overwritten without comparison:
+    comparing against it raised on every re-run that changed the numbers.
     """
     if not SENSITIVITY_3D.exists():
         raise FileNotFoundError(
@@ -188,6 +191,7 @@ def record_rebal_grid() -> None:
               # had no manifest source either. The parquet stores it as a
               # fraction, so it is scaled on the way in.
               ("net_pnl_annual", "is_net_annual_pct"))
+    entries = manifest.load()
     written = 0
     for row in base.itertuples():
         freq = suffix.get(int(row.rebal_freq))
@@ -197,8 +201,11 @@ def record_rebal_grid() -> None:
             key = f"backtest.{row.track}.{stem}_{freq}"
             raw = float(getattr(row, field))
             value = round(raw * 100.0, 4) if field == "net_pnl_annual" else round(raw, 4)
-            existing = manifest.get(key)
-            if freq != "monthly" and existing is not None and existing != value:
+            entry = entries.get(key)
+            other_path = (entry is not None and
+                          (entry.get("meta") or {}).get("source") != SENSITIVITY_3D.name)
+            existing = entry["value"] if entry is not None else None
+            if freq != "monthly" and other_path and existing != value:
                 raise ValueError(
                     f"{key}: cost grid says {value} but the backtest stage "
                     f"recorded {existing}. The two paths disagree about the "
