@@ -33,3 +33,16 @@ def test_naive_t_formula_and_ci_implied_se():
     half = (st["boot_ci90_hi"] - st["boot_ci90_lo"]) / 2
     assert abs(half / 1.645 - st["boot_se"]) / st["boot_se"] < 0.15
     assert st["bh_adj_p"] == min(1.0, 0.001)
+
+
+def test_default_case_study_feature_is_most_significant_with_ic_tiebreak():
+    import pandas as pd
+    from src.fdr.record_feature_anatomy import most_significant_feature
+    res = pd.DataFrame({
+        "track": ["track_a", "track_a", "track_a", "track_b"],
+        "feature": ["a", "b", "c", "z"],
+        "boot_p": [0.01, 0.01, 0.2, 0.0001],
+        "ic_bar": [0.01, -0.03, 0.5, 0.9],
+    })
+    assert most_significant_feature(res, "track_a") == "b"
+    assert most_significant_feature(res, "track_b") == "z"

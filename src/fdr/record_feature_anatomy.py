@@ -1,4 +1,11 @@
-"""Record every number of the single-feature case study (ret_252d, Track A).
+"""Record every number of the single-feature case study (Track A).
+
+The case study follows one feature through both screens. By default it is the
+track's most significant feature in the FDR stage (smallest bootstrap p, ties
+broken by the larger |IC|), chosen by that rule rather than by hand so the
+example cannot be picked for its story. Under the intercept-free target the
+reviewed version's example, ret_252d, is no longer significant. The chosen
+feature is recorded as ``anatomy.<track>.example_feature``.
 
 R1-4d: the case study quotes an IC of -0.119, a 90% bootstrap interval
 [-0.129, -0.109] and a "naive t-statistic of -40", and the abstract repeats
@@ -18,7 +25,7 @@ HAC lag rule: floor(4 * (T / 100) ** (2 / 9)), the same rule as
 src/backtest/oos_inference.newey_west (T = 2267 gives 8 lags).
 
 Run:
-    python3 -u src/fdr/record_feature_anatomy.py [--feature ret_252d] [--track track_a]
+    python3 -u src/fdr/record_feature_anatomy.py [--feature NAME] [--track track_a]
 """
 
 from __future__ import annotations
@@ -85,12 +92,30 @@ def anatomy_stats(ic: pd.Series, family_boot_p: dict[str, float], feature: str) 
     }
 
 
+def most_significant_feature(results: pd.DataFrame, track: str) -> str:
+    """The track's feature with the smallest bootstrap p (ties: larger |IC|)."""
+    sub = results[results.track == track]
+    if sub.empty:
+        raise ValueError(f"no FDR results for {track}")
+    ranked = sub.assign(abs_ic=sub["ic_bar"].abs()).sort_values(
+        ["boot_p", "abs_ic", "feature"], ascending=[True, False, True])
+    return str(ranked["feature"].iloc[0])
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--feature", default="ret_252d")
+    ap.add_argument("--feature", default=None,
+                    help="default: the track's most significant feature in the FDR stage")
     ap.add_argument("--track", default="track_a", choices=["track_a", "track_b"])
     args = ap.parse_args(argv)
     short = args.track.split("_")[1].upper()
+    rule = "explicit --feature"
+    if args.feature is None:
+        args.feature = most_significant_feature(pd.read_parquet(run_fdr.OUT_RESULTS), args.track)
+        rule = "smallest bootstrap p in the FDR stage, ties by larger |IC|"
+    print(f"case-study feature: {args.feature} ({rule})")
+    manifest.record(f"anatomy.{args.track}.example_feature", args.feature,
+                    stage="anatomy", track=short, meta={"rule": rule})
 
     df = load_features_lean(run_fdr.FEATURES_PATH)
     df.index = df.index.set_levels(
