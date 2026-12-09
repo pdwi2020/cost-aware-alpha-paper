@@ -148,8 +148,24 @@ def format_value(value, key: str = "") -> str:
         if last.startswith(("brier_", "ece_")):
             return f"{value:.4f}"
         # Conformal coverage in percent, as the text prints it (88.4%).
-        if k.startswith("aci.") and last.endswith("_pct"):
+        if k.startswith(("aci.", "calibration.conformal.")) and last.endswith("_pct"):
             return f"{value:.1f}"
+        # Mean absolute coverage error, percentage points (3.01).
+        if last.endswith("_mad_pp"):
+            return f"{value:.2f}"
+        # Conformal quantiles (0.049) and their calm/stressed ratio (0.70).
+        if last.startswith("q_hat_"):
+            return f"{value:.3f}"
+        if last == "q_calm_over_stressed":
+            return f"{value:.2f}"
+        # Conformal gate: share of days de-risked in percent, Calmar ratio,
+        # and the fixed stressed-regime leverage multiplier.
+        if last == "frac_days_derisked":
+            return f"{100 * value:.1f}"
+        if last == "calmar":
+            return f"{value:.3f}"
+        if last.startswith("m_stressed"):
+            return f"{value:.2f}"
         # Turnover multiples under a turnover namespace (24.0x a year).
         if ".turnover." in k and last.endswith("_annual"):
             return f"{value:.1f}"

@@ -127,8 +127,32 @@ def record_conformal() -> None:
                 stage="calibration",
                 meta={"target_coverage": target, "n_folds": int(len(group))},
             )
+        for key, value in conformal_summary(group).items():
+            manifest.record(f"calibration.conformal.{track}.{key}", _f(value),
+                            stage="calibration", meta={"n_folds": int(len(group))})
         print(f"  conformal {track}: coverage {group['coverage'].astype(float).mean():.4f} "
               f"(target {target:.2f})")
+
+
+def conformal_summary(group: pd.DataFrame, shock_fold: int = 2020) -> dict[str, float]:
+    """Fold means the supplement quotes: coverage in percent, overall, by regime and
+    without the shock fold, and the conformal quantile (mean, range, calm/stressed)."""
+    folds = group["fold"].astype(int)
+    if (folds == shock_fold).sum() != 1:
+        raise ValueError(f"expected one {shock_fold} fold, found {(folds == shock_fold).sum()}")
+    out = {
+        "overall_pct": 100.0 * group["coverage"].astype(float).mean(),
+        "calm_pct": 100.0 * group["coverage_calm"].astype(float).mean(),
+        "stressed_pct": 100.0 * group["coverage_stressed"].astype(float).mean(),
+        f"excl_{shock_fold}_pct": 100.0 * group.loc[folds != shock_fold, "coverage"]
+                                         .astype(float).mean(),
+        "q_hat_mean": group["q_hat"].astype(float).mean(),
+        "q_hat_min": group["q_hat"].astype(float).min(),
+        "q_hat_max": group["q_hat"].astype(float).max(),
+        "q_calm_over_stressed": (group["q_hat_calm"].astype(float).mean()
+                                 / group["q_hat_stressed"].astype(float).mean()),
+    }
+    return out
 
 
 def main() -> int:

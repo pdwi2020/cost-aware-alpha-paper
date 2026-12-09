@@ -161,6 +161,9 @@ step aum_sweep 3600 python3 -u src/backtest/run_aum_sweep.py
 step turnover_decomp 3600 python3 -u src/backtest/run_turnover_decomp.py
 step r3b_cross_universe 3600 python3 -u src/backtest/run_r3b_cross_universe.py
 step aci 3600 python3 -u src/calibration/run_aci.py
+# Conformal risk gate on the 2025 Track B book (Supplementary S1); needs the
+# conformal stage (Stage C), the IS base backtest and holdout_locked.
+step conformal_gate 900 python3 -u src/backtest/run_conformal_gate.py
 step brier_calibration 3600 python3 -u src/calibration/run_brier_calibration.py
 # Feature-group attribution of the deployed in-sample book (checks it reproduces it).
 step attribution 1800 python3 -u src/backtest/run_oos_attribution.py

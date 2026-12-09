@@ -93,6 +93,7 @@ def fdr_table(fdr: pd.DataFrame, spec: dict) -> str:
         r"\caption{" + caption + "}",
         r"\label{tab:fdr_full}",
         r"\footnotesize",
+        r"\begin{adjustbox}{max width=\textwidth}",
         r"\begin{tabular}{lr rrrc rrrc}",
         r"\toprule",
         r"&& \multicolumn{4}{c}{Track~A} & \multicolumn{4}{c}{Track~B} \\",
@@ -107,7 +108,7 @@ def fdr_table(fdr: pd.DataFrame, spec: dict) -> str:
             r = fr.loc[f]
             cells += [signed(r["ic_bar"], 4), pval(r["boot_p"]), pval(r["bh_adj_p"]), rejection_mark(r)]
         lines.append(" & ".join(cells) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table*}"]
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{adjustbox}", r"\end{table*}"]
     return "\n".join(lines) + "\n"
 
 
@@ -296,6 +297,7 @@ def pbo_variants_table(path_summary: dict, wf_summary: dict) -> str:
         r"configuration over the variant's days.}",
         r"\label{tab:pbo_variants}",
         r"\small",
+        r"\begin{adjustbox}{max width=\textwidth}",
         r"\begin{tabular}{llrrrrrr}",
         r"\toprule",
         r"Variant & Selection from & Days & Configs & PBO & Slope & Net SR & DSR \\",
@@ -312,7 +314,7 @@ def pbo_variants_table(path_summary: dict, wf_summary: dict) -> str:
             f"{v['pbo']:.3f} & ${v['degradation_slope']:+.2f}$ & "
             f"${d['sr_ann']:+.3f}$ & {d['dsr']:.3f} \\\\"
         )
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{adjustbox}", r"\end{table}"]
     return "\n".join(lines) + "\n"
 
 
@@ -373,6 +375,7 @@ def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
         r"\caption{" + caption + "}",
         r"\label{tab:ic_matrix}",
         r"\small",
+        r"\begin{adjustbox}{max width=\textwidth}",
         r"\begin{tabular}{ll" + "r" * len(MODELS) + "}",
         r"\toprule",
         r"Track & Fold & " + " & ".join(MODEL_HEAD[m] for m in MODELS) + r" \\",
@@ -387,7 +390,7 @@ def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
         lines.append(" & Mean & " + " & ".join(signed(sub[m].mean()) for m in MODELS) + r" \\")
         if track == "track_a":
             lines.append(r"\midrule")
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table*}"]
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{adjustbox}", r"\end{table*}"]
     return "\n".join(lines) + "\n"
 
 
@@ -426,6 +429,43 @@ def subperiods_table(sub: pd.DataFrame) -> str:
     return "\n".join(lines) + "\n"
 
 
+def attribution_table(attr: pd.DataFrame, members: dict[str, list[str]]) -> str:
+    """Feature-group attribution of the deployed in-sample book."""
+    full = attr.loc[attr["mode"] == "full"]
+    if len(full) != 1:
+        raise ValueError("oos_attribution.parquet needs exactly one full-book row")
+    full = full.iloc[0]
+    lines = [
+        HEADER,
+        r"\begin{table}[h]",
+        r"\centering",
+        r"\caption{Feature-group attribution of the deployed Track~A book, in sample "
+        r"(2013--2021), base costs, weekly rebalancing. Standalone: a book holding only "
+        r"the group's features, built as the deployed book is (annualised Sharpe "
+        r"ratios; drag in bps per year). LOGO: the full book's net Sharpe ratio minus "
+        r"that of the book without the group. Source: \texttt{oos\_attribution.parquet}.}",
+        r"\label{tab:attribution}",
+        r"\small",
+        r"\begin{adjustbox}{max width=\textwidth}",
+        r"\begin{tabular}{llrrrr}",
+        r"\toprule",
+        r" & & \multicolumn{3}{c}{Standalone} & \\",
+        r"\cmidrule(lr){3-5}",
+        r"Group & Features & Gross & Net & Drag & LOGO \\",
+        r"\midrule",
+    ]
+    for r in attr.loc[attr["mode"] == "standalone"].itertuples():
+        feats = ", ".join(tex_feat(f) for f in members[r.group])
+        lines.append(f"{r.label} & {feats} & ${r.gross_sr:+.3f}$ & ${r.net_sr:+.3f}$ & "
+                     f"${r.cost_drag_bps:.0f}$ & ${r.logo_contribution:+.3f}$ \\\\")
+    lines += [r"\midrule",
+              f"\\textbf{{Full book}} & {int(full['n_features'])} features & "
+              f"${full['gross_sr']:+.3f}$ & $\\mathbf{{{full['net_sr']:+.3f}}}$ & "
+              f"${full['cost_drag_bps']:.0f}$ & -- \\\\",
+              r"\bottomrule", r"\end{tabular}", r"\end{adjustbox}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 ABLATION_ROWS = (("baseline", "Baseline (deployed)", "BH", "SHAP"),
                  ("bh_equal", "Remove SHAP", "BH", "Equal"),
                  ("all_shap", "Remove FDR", "All", "SHAP"),
@@ -450,6 +490,7 @@ def ablation_table(abl: pd.DataFrame) -> str:
         r"Source: \texttt{ablation\_oos.parquet}.}",
         r"\label{tab:ablation}",
         r"\small",
+        r"\begin{adjustbox}{max width=\textwidth}",
         r"\begin{tabular}{llcrrrrrr}",
         r"\toprule",
         r" & & & \multicolumn{3}{c}{IS 2013--2021} & \multicolumn{3}{c}{Expl.\ 2022--2024} \\",
@@ -465,7 +506,7 @@ def ablation_table(abl: pd.DataFrame) -> str:
                       f"${r['cost_drag_bps']:.0f}$"]
         n = int(cell.loc[(key, "is"), "n_features"])
         lines.append(f"{label} & {n}~({rule}) & {weights} & " + " & ".join(cells) + r" \\")
-    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{adjustbox}", r"\end{table}"]
     return "\n".join(lines) + "\n"
 
 
@@ -499,6 +540,11 @@ def main() -> None:
     (PAPER / "tab_oos_subperiods.tex").write_text(
         subperiods_table(pd.read_parquet(DATA / "oos_subperiods.parquet")))
     print("Wrote paper/tab_oos_subperiods.tex")
+    from src.backtest.run_oos_attribution import group_members
+    selected = fdr.loc[(fdr["track"] == "track_a") & fdr["bh_rejected"], "feature"].tolist()
+    (PAPER / "tab_attribution.tex").write_text(attribution_table(
+        pd.read_parquet(DATA / "oos_attribution.parquet"), group_members(selected)))
+    print("Wrote paper/tab_attribution.tex")
     (PAPER / "tab_ablation.tex").write_text(
         ablation_table(pd.read_parquet(DATA / "ablation_oos.parquet")))
     print("Wrote paper/tab_ablation.tex")

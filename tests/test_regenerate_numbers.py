@@ -254,3 +254,9 @@ def test_sharpe_rule_reads_the_field_not_the_path():
     # "sharpe" here names the objective, not the quantity.
     assert format_value(36.835, "wfopt.w1m.sharpe.caval.max_dd_pct") == "36.84"
     assert format_value(-0.356, "wfopt.w1m.sharpe.caval.net_sharpe") == "-0.356"
+
+
+def test_conformal_gate_formats():
+    assert format_value(0.347, "conformal_gate.track_b.gated_v1.frac_days_derisked") == "34.7"
+    assert format_value(0.456, "conformal_gate.track_b.gated_v1.calmar") == "0.456"
+    assert format_value(0.6978, "conformal_gate.track_b.m_stressed_v1") == "0.70"

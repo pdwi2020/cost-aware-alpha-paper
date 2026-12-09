@@ -1,4 +1,4 @@
-"""B3b — Conformal risk-gate experiment for Track B OOS (2022-2024).
+"""B3b — Conformal risk-gate experiment on the Track B 2025 window (locked under spec v2/v3).
 
 Tests whether conformal prediction can earn a load-bearing role as a
 risk overlay. Two pre-specified variants (design spec: docs/design_conformal_gate.md).

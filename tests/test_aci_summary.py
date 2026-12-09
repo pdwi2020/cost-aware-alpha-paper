@@ -30,3 +30,12 @@ def test_summary_accepts_string_fold_ids():
     out = pd.DataFrame({"track": ["track_b"] * 2, "fold": ["2019", "2020"],
                         "static_coverage": [0.9, 0.73], "aci_coverage": [0.9, 0.88]})
     assert aci_summary(out)["aci.track_b.static_2020_pct"] == pytest.approx(73.0)
+
+
+def test_summary_mean_absolute_error():
+    out = pd.DataFrame({"track": ["track_a"] * 2, "fold": [2019, 2020],
+                        "static_coverage": [0.92, 0.80], "aci_coverage": [0.90, 0.88],
+                        "target_coverage": [0.9, 0.9]})
+    s = aci_summary(out)
+    assert s["aci.track_a.static_mad_pp"] == pytest.approx(6.0)
+    assert s["aci.track_a.aci_mad_pp"] == pytest.approx(1.0)

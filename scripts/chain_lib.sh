@@ -29,7 +29,7 @@ CHAIN_ORDER=(
   excl_megacap_v3 regime_signal_v3 ml_baseline_v3 mlp_baseline_v3
   conformal_v3
   holdout_locked holdout_exploratory holdout_exploratory_forward oos_subperiods
-  aum_sweep turnover_decomp r3b_cross_universe aci brier_calibration
+  aum_sweep turnover_decomp r3b_cross_universe aci conformal_gate brier_calibration
   attribution ablation
   wf_strategy_opt predictive_metrics lag_study
   universe_funnel record_synthesis tab_windows tab_universe_funnel tab_baselines

@@ -45,7 +45,7 @@ OUT_PATH  = ROOT / "data" / "processed" / "aci_coverage.parquet"
 ALPHA        = 0.10     # target miscoverage (90% interval)
 CAL_FRACTION = 0.20
 RIDGE_ALPHA  = 1.0
-GAMMA        = 0.01     # ACI step size (Gibbs-Candès); result is insensitive in [0.005, 0.05]
+GAMMA        = 0.01     # ACI step size (Gibbs-Candès); no sensitivity run, so the paper claims none
 
 
 def log(msg): print(msg, flush=True)
@@ -132,16 +132,19 @@ def aci_coverage(cal_resid, te_dates, test_resid, gamma=GAMMA):
 def aci_summary(out: pd.DataFrame, shock_fold: int = 2020) -> dict[str, float]:
     """Coverage the paper quotes, in percent: mean over folds, and the shock fold.
 
-    Keys: aci.<track>.{static,aci}_mean_pct, aci.<track>.{static,aci}_<fold>_pct.
+    Keys: aci.<track>.{static,aci}_mean_pct, aci.<track>.{static,aci}_<fold>_pct, and
+    aci.<track>.{static,aci}_mad_pp, the mean absolute gap to the target over folds.
     """
     summary: dict[str, float] = {}
     for track, sub in out.groupby("track"):
         shock = sub.loc[sub["fold"].astype(int) == shock_fold]   # fold ids may be strings
         if len(shock) != 1:
             raise ValueError(f"{track}: expected one {shock_fold} fold, found {len(shock)}")
+        target = float(sub["target_coverage"].iloc[0]) if "target_coverage" in sub else 0.90
         for col, name in (("static_coverage", "static"), ("aci_coverage", "aci")):
             summary[f"aci.{track}.{name}_mean_pct"] = 100.0 * float(sub[col].mean())
             summary[f"aci.{track}.{name}_{shock_fold}_pct"] = 100.0 * float(shock[col].iloc[0])
+            summary[f"aci.{track}.{name}_mad_pp"] = 100.0 * float((sub[col] - target).abs().mean())
     return summary
 
 

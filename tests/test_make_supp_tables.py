@@ -204,3 +204,17 @@ def test_subperiods_table_orders_years_then_full_window():
     assert [l.split(" &")[0] for l in body] == ["2022", "2023", "2024", "\\textbf{2022--2024}"]
     with pytest.raises(ValueError, match="one full-window"):
         subperiods_table(pd.DataFrame(rows[:3] + rows[4:7]))
+
+
+def test_attribution_table_lists_members_and_full_row():
+    from src.diagnostics.make_supp_tables import attribution_table
+    attr = pd.DataFrame([
+        {"group": "full", "label": "Full", "mode": "full", "n_features": 2, "gross_sr": 0.16,
+         "net_sr": -0.05, "cost_drag_bps": 170.0, "logo_contribution": float("nan")},
+        {"group": "sector", "label": "Sector-crowding", "mode": "standalone", "n_features": 1,
+         "gross_sr": 0.16, "net_sr": 0.04, "cost_drag_bps": 93.0, "logo_contribution": 0.156},
+    ])
+    tex = attribution_table(attr, {"sector": ["corr_XLE"]})
+    assert "corr\\_XLE" in tex and "$+0.156$" in tex and "$\\mathbf{-0.050}$" in tex
+    with pytest.raises(ValueError, match="full-book"):
+        attribution_table(attr.iloc[1:], {"sector": ["corr_XLE"]})

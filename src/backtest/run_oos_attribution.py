@@ -29,7 +29,7 @@ Output:
     data/processed/oos_attribution.parquet
     manifest: attribution.track_a.full_net_sr and, per group,
               attribution.track_a.<group>.{n_features, standalone_net_sr,
-              logo_contribution}
+              standalone_gross_sr, standalone_cost_drag_bps, logo_contribution}
 
 Run:
     python3 -u src/backtest/run_oos_attribution.py
@@ -162,6 +162,10 @@ def main() -> int:
         manifest.record(f"{ns}.{r.group}.n_features", int(r.n_features),
                            stage="attribution", track="A", meta=meta)
         manifest.record(f"{ns}.{r.group}.standalone_net_sr", float(r.net_sr),
+                           stage="attribution", track="A", meta=meta)
+        manifest.record(f"{ns}.{r.group}.standalone_gross_sr", float(r.gross_sr),
+                           stage="attribution", track="A", meta=meta)
+        manifest.record(f"{ns}.{r.group}.standalone_cost_drag_bps", float(r.cost_drag_bps),
                            stage="attribution", track="A", meta=meta)
         manifest.record(f"{ns}.{r.group}.logo_contribution", float(r.logo_contribution),
                            stage="attribution", track="A", meta=meta)
