@@ -180,6 +180,9 @@ def format_value(value, key: str = "") -> str:
         s = s.replace("_", " ")
     for char, replacement in LATEX_ESCAPES:
         s = s.replace(char, replacement)
+    # Feature names are set in typewriter type everywhere in the manuscript.
+    if k.rsplit(".", 1)[-1] == "example_feature":
+        s = rf"\texttt{{{s}}}"
     return s
 
 

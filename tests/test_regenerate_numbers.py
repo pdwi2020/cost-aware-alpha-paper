@@ -221,3 +221,7 @@ def test_arv_prints_as_whole_percent_and_thresholds_stay_distinct():
     assert format_value(0.0, "sensitivity.track_a.arv_0p5") == "0"
     names = {sanitise_key(f"sensitivity.track_a.arv_{t}") for t in ("0", "0p15", "0p3", "0p5", "0p75")}
     assert len(names) == 5
+
+
+def test_feature_name_values_print_in_typewriter_with_escaped_underscore():
+    assert format_value("vol_21d", "anatomy.track_a.example_feature") == r"\texttt{vol\_21d}"
