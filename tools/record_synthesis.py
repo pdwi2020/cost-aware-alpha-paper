@@ -268,6 +268,15 @@ def record_forward_holdout() -> None:
         "net_sharpe_ci90_lo": inf["ci_90"]["lo"],
         "net_sharpe_ci90_hi": inf["ci_90"]["hi"],
     }
+    # Factor-adjusted alpha (FF5+UMD, HAC) and the momentum baseline over the
+    # same days: the paper quotes both beside the touch.
+    fa = res.get("factor_alpha")
+    if fa:
+        pairs.update({"factor_alpha_ann_pct": 100 * fa["alpha_ann"],
+                      "factor_alpha_t": fa["alpha_t"], "factor_alpha_p": fa["alpha_p"]})
+    mom = res.get("baselines", {}).get("momentum_12_1")
+    if mom:
+        pairs["baseline_momentum_12_1_net_sharpe"] = mom["metrics"]["net_pnl_sharpe"]
     for key, value in pairs.items():
         manifest.record(f"forward.{track}.{key}", round(float(value), 4),
                         stage="forward", track=track.split("_")[1].upper(), meta=meta)
