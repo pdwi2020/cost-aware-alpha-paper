@@ -164,7 +164,7 @@ def format_value(value, key: str = "") -> str:
         if last == "logo_contribution":
             return f"{value:+.3f}"
         # Sharpe ratios and returns: sign matters, three decimals is plenty.
-        if any(t in k for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
+        if any(t in last for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
             return f"{value:+.3f}"
 
         # Impact coefficients as written in the grid (0.05, 0.142, 1.00).

@@ -1,7 +1,7 @@
 """tools/record_battery.py — record the robustness battery to the manifest.
 
-The battery stages (ex-mega-cap, regime-conditional, ablation, naive ML,
-conformal) never wrote to the manifest. Their entries had been transcribed by
+The battery stages (ex-mega-cap, regime-conditional, naive ML, conformal)
+never wrote to the manifest. Their entries had been transcribed by
 hand, which is why they survived a full v3 re-run carrying June and July
 values while the rest of the manuscript moved to v3.
 
@@ -90,23 +90,6 @@ def record_regime_signal() -> None:
     print(f"  regime_signal: {sub.groupby(['track', 'variant']).ngroups} track-variant cells")
 
 
-def record_ablation() -> None:
-    """Feature-set and weighting ablation."""
-    df = _need(PROC / "ablation_oos.parquet")
-    where = "ablation_oos.parquet"
-    for c in ("track", "variant"):
-        _col(df, c, where)
-    for (track, variant), group in df.groupby(["track", "variant"]):
-        row = group.iloc[0]
-        for src_col, key in (("gross_sr", "gross_sr"), ("net_sr", "net_sr")):
-            if src_col in group.columns:
-                manifest.record(
-                    f"battery.ablation.{track}.{_slug(variant)}.{key}", _f(row[src_col]),
-                    stage="battery", track=track[-1].upper(),
-                )
-    print(f"  ablation: {df.groupby(['track', 'variant']).ngroups} track-variant cells")
-
-
 def record_ml_baseline() -> None:
     """Naive ML comparison (the manuscript's RF+XGB row)."""
     df = _need(PROC / "ml_baseline_metrics.parquet")
@@ -152,7 +135,6 @@ def main() -> int:
     print("=== recording battery results ===")
     record_excl_megacap()
     record_regime_signal()
-    record_ablation()
     record_ml_baseline()
     record_conformal()
     print("\nManifest updated. Now run: python3 -u tools/check_coherence.py --strict")

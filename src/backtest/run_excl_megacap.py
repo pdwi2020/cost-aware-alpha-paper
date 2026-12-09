@@ -60,18 +60,28 @@ SANITIZE_CAP = 0.50
 def log(msg): print(msg, flush=True)
 
 
-def identify_megacap_tickers(ohlcv: pd.DataFrame, n: int = N_MEGA) -> list:
+def identify_megacap_tickers(ohlcv: pd.DataFrame, eligible: pd.MultiIndex | None = None,
+                             n: int = N_MEGA) -> list:
     """Identify the n tickers with highest IS average market-cap proxy (price × volume).
 
     Uses daily dollar volume (close × volume) averaged over the IS period as a
     size proxy. This is a well-established free proxy for market cap when
     shares-outstanding data is unavailable.
+
+    ``eligible`` is the (ticker, date) index of Screen 0 eligible stock-days. Only
+    those days count: the price file also holds the ETFs behind the correlation
+    features (SPY, QQQ, sector funds), which are not tradable names, and stocks
+    on days they were not index members. Without it, five of the 25 "mega-caps"
+    were ETFs or untradable, and post-IPO names ranked on non-member days.
     """
     mask = (
         (ohlcv["date"] >= pd.Timestamp(IS_START)) &
         (ohlcv["date"] <= pd.Timestamp(IS_END))
     )
     sub = ohlcv[mask].copy()
+    if eligible is not None:
+        key = pd.MultiIndex.from_arrays([sub["ticker"], pd.to_datetime(sub["date"])])
+        sub = sub[key.isin(eligible)]
     sub["dollar_vol"] = sub["close"] * sub["volume"]
     avg_dv = sub.groupby("ticker")["dollar_vol"].mean().sort_values(ascending=False)
     top_n = avg_dv.head(n).index.tolist()
@@ -124,7 +134,13 @@ def main():
     log("Loading OHLCV …")
     ohlcv = pd.read_parquet(OHLCV_PATH)
 
-    mega_tickers, avg_dv = identify_megacap_tickers(ohlcv, N_MEGA)
+    s0 = pd.read_parquet(FEAT_PATH, columns=["s0_eligible"])
+    s0 = s0[s0["s0_eligible"].astype(bool)]
+    eligible = pd.MultiIndex.from_arrays([
+        s0.index.get_level_values("ticker"),
+        pd.to_datetime(s0.index.get_level_values("date")),
+    ])
+    mega_tickers, avg_dv = identify_megacap_tickers(ohlcv, eligible, N_MEGA)
     log(f"\n  Excluded {N_MEGA} mega-cap tickers (by avg IS dollar volume):")
     for t in mega_tickers:
         log(f"    {t:8s}  avg_dv=${avg_dv[t]/1e6:.1f}M/day")

@@ -17,6 +17,7 @@ Run:
     python3 -m src.figures.make_figures
 """
 
+import shutil
 import sys
 import warnings
 from pathlib import Path
@@ -33,11 +34,13 @@ from matplotlib.patches import Patch
 warnings.filterwarnings("ignore")
 
 ROOT    = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT))
 FIG_DIR = ROOT / "figures"
 FIG_DIR.mkdir(exist_ok=True)
 
 # Submission copies go here (PDF + 600-dpi PNG + SVG, journal-named)
-SUBM_DIR = ROOT / "paper" / "figures_submission"
+PAPER_DIR = ROOT / "paper"
+SUBM_DIR = PAPER_DIR / "figures_submission"
 SUBM_DIR.mkdir(parents=True, exist_ok=True)
 
 PROC = ROOT / "data" / "processed"
@@ -73,6 +76,15 @@ def save_all_formats(fig, stem: str, outdir: Path = FIG_DIR):
     fig.savefig(svg_path, bbox_inches="tight")
     print(f"  Saved: {png_path} (600 dpi)  {pdf_path} (PDF)  {svg_path} (SVG)")
 
+    # --- The copy the manuscript includes ---
+    # main.tex and supplementary.tex load figures from paper/ (graphicspath ./).
+    # This function used to write only to figures/, so every rerun left the
+    # paper, and the submission kit built from it, showing the June 2026
+    # figures. Copy the PNG byte for byte, so the kit can check the two agree.
+    if stem in SUBM_NAMES:
+        shutil.copyfile(png_path, PAPER_DIR / f"{stem}.png")
+        print(f"  Manuscript: {PAPER_DIR / (stem + '.png')}")
+
     # --- Submission copies ---
     subm_base = SUBM_NAMES.get(stem)
     if subm_base:
@@ -100,41 +112,57 @@ COLORS = {
 
 
 # ─────────────────────────────────────────────────────────────────
-# Figure 1: Track A cumulative P&L — locked 2025 OOS
-# Source: holdout_pnl_track_a.parquet (2025-01-01..2025-07-31, 144 days)
+# Figure 1: Track A cumulative P&L in sample, 2022-2024 and the 2025 window
+# Source: is_pnl_track_a.parquet (run_ablation.py) and the run_holdout.py books
 # ─────────────────────────────────────────────────────────────────
 
+FIG1_WINDOWS = (
+    # (title, P&L file, manifest prefix and suffix of its gross/net Sharpe keys, p-value key)
+    ("In sample 2013–21 (weekly)", "is_pnl_track_a.parquet",
+     ("backtest.track_a.is_gross_sharpe_weekly", "backtest.track_a.is_net_sharpe_weekly"), None),
+    ("Exploratory 2022–24", "holdout_pnl_exploratory_2022_2024_track_a.parquet",
+     ("window.exploratory_2022_2024.track_a.gross_sharpe",
+      "window.exploratory_2022_2024.track_a.net_sharpe"),
+     "window.exploratory_2022_2024.track_a.net_sharpe_nw_p"),
+    ("Validation 2025 (re-used)", "holdout_pnl_track_a.parquet",
+     ("window.locked_oos_2025.track_a.gross_sharpe",
+      "window.locked_oos_2025.track_a.net_sharpe"),
+     "window.locked_oos_2025.track_a.net_sharpe_nw_p"),
+)
+
+
 def fig_cumulative_pnl():
-    pnl = pd.read_parquet(PROC / "holdout_pnl_track_a.parquet")
-    # drop 'track' column if present; index is date
-    if "track" in pnl.columns:
-        pnl = pnl.drop(columns="track")
+    """Cumulative gross and net P&L of the deployed Track A book in each window.
 
-    cum_gross = (1 + pnl["gross_pnl"]).cumprod() - 1
-    cum_net   = (1 + pnl["net_pnl"]).cumprod() - 1
-
-    fig, ax = plt.subplots(figsize=(9, 5))
-    ax.plot(cum_gross.index, cum_gross * 100,
-            color=COLORS["gross"], alpha=0.7, lw=1.5, label="Gross P&L")
-    ax.plot(cum_net.index,   cum_net   * 100,
-            color=COLORS["net"],   lw=2.0,        label="Net P&L (AC costs)")
-    ax.axhline(0, color="black", lw=0.8, ls="--")
-    ax.set_xlabel("Date")
-    ax.set_ylabel("Cumulative Return (%)")
-    ax.set_title("Track A: validation window 2025-01..2025-07 (re-used)")
-    ax.legend(loc="upper left")
-    ax.grid(True, alpha=0.3)
-
-    # Annotate Sharpe ratios from holdout_metrics
-    met = pd.read_parquet(PROC / "holdout_metrics.parquet")
-    row = met[met.track == "track_a"].iloc[0]
-    note = (f"Gross SR: {row.gross_pnl_sharpe:+.3f}\n"
-            f"Net SR:   {row.net_pnl_sharpe:+.3f}\n"
-            f"n=144 days, p=0.62 (n.s.)")
-    ax.text(0.98, 0.05, note, transform=ax.transAxes,
-            ha="right", va="bottom", fontsize=9,
-            bbox=dict(boxstyle="round,pad=0.3", facecolor="wheat", alpha=0.8))
-
+    The in-sample book is written by run_ablation.py (its baseline row, checked
+    against the deployed figure); the two windows by run_holdout.py. Sharpe
+    ratios and Newey-West p-values are read from the manifest.
+    """
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.6),
+                             gridspec_kw={"width_ratios": [3, 1.4, 1]})
+    for ax, (title, fname, (gross_key, net_key), p_key) in zip(axes, FIG1_WINDOWS):
+        pnl = pd.read_parquet(PROC / fname)
+        if "track" in pnl.columns:
+            pnl = pnl.drop(columns="track")
+        pnl.index = pd.to_datetime(pnl.index)
+        ax.plot(pnl.index, pnl["gross_pnl"].cumsum() * 100, color=COLORS["gross"],
+                alpha=0.7, lw=1.3, label="Gross")
+        ax.plot(pnl.index, pnl["net_pnl"].cumsum() * 100, color=COLORS["net"],
+                lw=1.8, label="Net of costs")
+        ax.axhline(0, color="black", lw=0.8, ls="--")
+        ax.set_title(title)
+        ax.grid(True, alpha=0.3)
+        note = (f"Gross SR {float(_manifest_value(gross_key)):+.3f}\n"
+                f"Net SR {float(_manifest_value(net_key)):+.3f}\n"
+                f"{len(pnl)} days")
+        if p_key:
+            note += f", NW p={float(_manifest_value(p_key)):.2f}"
+        ax.text(0.03, 0.04, note, transform=ax.transAxes, ha="left", va="bottom",
+                fontsize=8, bbox=dict(boxstyle="round,pad=0.3", facecolor="wheat", alpha=0.8))
+        ax.tick_params(axis="x", labelrotation=30, labelsize=8)
+    axes[0].set_ylabel("Cumulative return (%, sum of daily P&L)")
+    axes[0].legend(loc="upper left", fontsize=8)
+    fig.suptitle("Track A: cumulative P&L of the deployed book", fontsize=11)
     plt.tight_layout()
     save_all_formats(fig, "fig1_cumulative_pnl")
     plt.close(fig)
@@ -143,7 +171,7 @@ def fig_cumulative_pnl():
 # ─────────────────────────────────────────────────────────────────
 # Figure 2: Track A IS net Sharpe sensitivity heatmap
 # Source: backtest_sensitivity.parquet (Track A only, spread_bps × impact_coeff)
-#         Weekly-equivalent base: spread=3 bps, impact=0.10 → net SR +0.188
+#         Weekly base: spread=3 bps, impact=0.10 (the cell is labelled with its value)
 #         (backtest_sensitivity has no rebal_freq col; sensitivity_3d is used
 #          when we need the weekly slice; here we show all spread×impact cells
 #          at the IS daily-rebal estimate and annotate the weekly base cell.)
@@ -190,7 +218,7 @@ def fig_sensitivity_heatmap():
                 ax.add_patch(plt.Rectangle(
                     (ci - 0.5, ri - 0.5), 1, 1,
                     fill=False, edgecolor="navy", lw=2.5))
-                ax.text(ci, ri - 0.55, "base\n+0.188",
+                ax.text(ci, ri - 0.55, f"base\n{float(pivot.values[ri, ci]):+.3f}",
                         ha="center", va="bottom", fontsize=6.5, color="navy")
             except ValueError:
                 pass
@@ -234,8 +262,7 @@ def fig_conformal_coverage():
     ax.set_xticklabels(folds, rotation=45, ha="right")
     ax.set_xlabel("Walk-forward Fold (Test Year)")
     ax.set_ylabel("Empirical Coverage (%)")
-    ax.set_title("Track A: Conformal Prediction Coverage (90% Target) by VIX Regime\n"
-                 "[Supplementary figure]")
+    ax.set_title("Track A: Conformal Prediction Coverage (90% Target) by VIX Regime")
     ax.set_ylim(30, 102)
     ax.legend(loc="lower left", fontsize=8)
     ax.grid(True, alpha=0.3, axis="y")
@@ -289,7 +316,7 @@ def fig_is_oos_comparison():
 
     windows = [
         "IS 2013–21\n(weekly)",
-        "Validation\n2022–24",
+        "Exploratory\n2022–24",
         "Validation 2025\n(Jan–Jul)",
     ]
     net_sharpes = [is_sr, expl_sr, oos_sr]
@@ -307,7 +334,7 @@ def fig_is_oos_comparison():
     ax.axhline(0, color="black", lw=1.0)
     ax.set_ylabel("Track A Net Sharpe Ratio")
     ax.set_title("CAVAL Track A: Net Sharpe Across Evaluation Windows\n"
-                 f"(IS weekly rebal, {is_sr:+.3f}; validation 2022–24 {expl_sr:+.2f}; "
+                 f"(IS weekly rebal, {is_sr:+.3f}; exploratory 2022–24 {expl_sr:+.2f}; "
                  f"validation 2025 {oos_sr:+.2f})")
     ax.set_ylim(min(net_sharpes) - 0.25, max(net_sharpes) + 0.45)
     ax.grid(True, alpha=0.3, axis="y")
@@ -358,60 +385,70 @@ def fig_signal_decay():
     ta = ic[ic.track == "track_a"].copy()
     ta["fold"] = ta["fold"].astype(str)
 
-    # ── Attempt horizon curve from OHLCV + Track A signals ──────────
-    sig_path = PROC / "signals_track_a.parquet"
-    ohlcv_path = PROC / "daily_ohlcv_v3.parquet"
-    horizon_computed = False
+    # ── Horizon curve: rank IC of the deployed composite at each horizon ──
+    # The IC on date t is the cross-sectional Spearman correlation, over the
+    # Screen 0 eligible names, between the composite signal and the compounded
+    # return from close t to close t+h; the simulator credits a signal formed at
+    # close t with the return from t to t+1, so h=1 is the first day it earns.
+    # Returns are the clipped in-sample panel every book is scored on. Every
+    # weekly date of 2013-2021 enters. (An earlier version averaged only the
+    # first 50 weekly dates, i.e. 2013, on unclipped prices.)
+    horizons = [1, 5, 10, 15, 21]
     horizon_results = {}
-
-    if sig_path.exists() and ohlcv_path.exists():
-        try:
-            from scipy.stats import spearmanr
-            sig_a = pd.read_parquet(sig_path)
-            ohlcv = pd.read_parquet(ohlcv_path)
-            close = ohlcv.pivot(index="date", columns="ticker", values="close")
-
-            horizons = [1, 5, 10, 15, 21]
+    horizon_computed = False
+    ohlcv_path = PROC / "daily_ohlcv_v3.parquet"
+    sig_paths = {t: PROC / f"signals_{t}.parquet" for t in ("track_a", "track_b")}
+    if ohlcv_path.exists() and sig_paths["track_a"].exists():
+        from src.backtest import books
+        sigs = {t: pd.read_parquet(p_) for t, p_ in sig_paths.items() if p_.exists()}
+        elig = pd.read_parquet(PROC / "features_all.parquet", columns=["s0_eligible"])
+        elig = elig["s0_eligible"].astype(bool).unstack("ticker")
+        elig.index = pd.to_datetime(elig.index)
+        tickers = sorted(set().union(*(set(s_.columns) for s_ in sigs.values())))
+        ret, _, _ = books.load_market_panel(pd.read_parquet(ohlcv_path), tickers,
+                                            "2013-01-01", "2021-12-31")
+        logr = np.log1p(ret.clip(lower=-0.99))
+        cum, valid = logr.fillna(0.0).cumsum(), logr.notna().astype(int).cumsum()
+        for track, sig in sigs.items():
+            sig = sig.copy()
+            sig.index = pd.to_datetime(sig.index)
+            dates = sig.index.intersection(ret.index)[::5]
+            horizon_results[track] = {}
             for h in horizons:
-                fwd_h = close.pct_change(h).shift(-h)
-                fwd_is = fwd_h.loc[
-                    (fwd_h.index >= pd.Timestamp("2013-01-01")) &
-                    (fwd_h.index <= pd.Timestamp("2021-12-31"))
-                ]
-                sig_al = sig_a.reindex(columns=fwd_is.columns)
-                ic_vals = []
-                sample_dates = sig_al.index[::5][:50]
-                for d in sample_dates:
-                    if d not in fwd_is.index:
+                fwd = np.expm1(cum.shift(-h) - cum).where(valid.shift(-h) - valid == h)
+                ics = []
+                for d in dates:
+                    if d not in fwd.index or pd.isna(fwd.loc[d]).all():
                         continue
-                    s = sig_al.loc[d].dropna()
-                    r = fwd_is.loc[d].reindex(s.index).dropna()
-                    if len(r) > 50:
-                        ic_val, _ = spearmanr(s.reindex(r.index), r)
-                        if np.isfinite(ic_val):
-                            ic_vals.append(ic_val)
-                horizon_results[h] = float(np.mean(ic_vals)) if ic_vals else np.nan
-            horizon_computed = True
-        except Exception as _exc:
-            # Fall back to fold bar chart
-            horizon_computed = False
+                    ok = elig.loc[d].reindex(sig.columns).fillna(False) if d in elig.index \
+                        else pd.Series(False, index=sig.columns)
+                    pair = pd.concat([sig.loc[d][ok[ok].index],
+                                      fwd.loc[d].reindex(ok[ok].index)], axis=1).dropna()
+                    if len(pair) > 50:
+                        ics.append(pair.iloc[:, 0].rank().corr(pair.iloc[:, 1].rank()))
+                horizon_results[track][h] = float(np.nanmean(ics)) if ics else np.nan
+            print(f"  IC by horizon, {track}: "
+                  + ", ".join(f"{h}d {horizon_results[track][h]:+.4f}" for h in horizons))
+        horizon_computed = True
 
     if horizon_computed:
         # ── Panel A: horizon decay; Panel B: per-fold ensemble IC ──────
         fig, axes = plt.subplots(1, 2, figsize=(12, 5))
 
         ax = axes[0]
-        hvs = [horizon_results.get(h, np.nan) for h in horizons]
-        ax.plot(horizons, hvs, "o-", color=COLORS["track_a"],
-                lw=2, ms=7, label="Track A")
-        ax.fill_between(horizons, hvs, 0, alpha=0.15, color=COLORS["track_a"])
+        styles = {"track_a": (COLORS["track_a"], "o-", "Track A"),
+                  "track_b": ("#b2182b", "s--", "Track B")}
+        for track, res in horizon_results.items():
+            color, marker, label = styles[track]
+            ax.plot(horizons, [res.get(h, np.nan) for h in horizons], marker,
+                    color=color, lw=2, ms=6, label=label)
         ax.axhline(0, color="black", lw=0.8, ls="--")
         ax.axvline(5, color="gray", lw=1.2, ls=":", alpha=0.7)
-        ax.text(5.3, max([v for v in hvs if np.isfinite(v)] or [0.01]) * 0.95,
-                "Weekly\nrebal.", fontsize=8, color="gray")
-        ax.set_xlabel("Holding Period (Trading Days)")
-        ax.set_ylabel("Mean IC (Spearman)")
-        ax.set_title("Track A: IC Decay vs Horizon")
+        ax.text(5.3, 0.98, "Weekly rebal.", fontsize=8, color="gray",
+                transform=ax.get_xaxis_transform(), va="top")
+        ax.set_xlabel("Horizon $h$ (trading days)")
+        ax.set_ylabel("Mean rank IC, signal vs. $h$-day return")
+        ax.set_title("IC of the composite by horizon (IS 2013–21)")
         ax.set_xticks(horizons)
         ax.legend()
         ax.grid(True, alpha=0.3)
@@ -429,7 +466,7 @@ def fig_signal_decay():
         ax2.grid(True, alpha=0.3, axis="y")
         ax2.set_xticklabels(ta["fold"], rotation=45, ha="right")
 
-        fig.suptitle("Track A Signal Quality: IC Decay and Walk-forward Stability",
+        fig.suptitle("Signal quality: IC by horizon and walk-forward stability",
                      fontsize=11)
     else:
         # ── Fallback: fold-level bar chart only ─────────────────────────
@@ -456,7 +493,7 @@ def fig_signal_decay():
 # Figure 6: Track A SHAP feature importance
 # Source: shap_summary.parquet (Track A only)
 #         fdr_results.parquet  (bh_rejected column marks significant features)
-# 12 BH-significant features highlighted in green; others gray.
+# BH-significant features highlighted in green; others gray.
 # ─────────────────────────────────────────────────────────────────
 
 def fig_shap_importance():
@@ -467,25 +504,25 @@ def fig_shap_importance():
     shap_a = shap[shap.track == "track_a"]
     fdr_a  = fdr[fdr.track == "track_a"]
 
-    # Mean |SHAP| across models, top 15
+    # Mean |SHAP| across models, every feature (a top-15 cut hid three of the
+    # seven BH-selected features)
     importance = (shap_a.groupby("feature")["mean_abs_shap"]
                         .mean()
-                        .sort_values(ascending=False)
-                        .head(15))
+                        .sort_values(ascending=False))
 
-    # BH-significant features (12 per manifest)
+    # BH-significant features
     rej = set(fdr_a.loc[fdr_a["bh_rejected"], "feature"].tolist())
 
     colors = ["#1a9641" if f in rej else "#cccccc" for f in importance.index]
 
-    fig, ax = plt.subplots(figsize=(8, 6))
+    fig, ax = plt.subplots(figsize=(8, 8.5))
     ax.barh(range(len(importance)), importance.values, color=colors, edgecolor="none")
     ax.set_yticks(range(len(importance)))
     ax.set_yticklabels(importance.index, fontsize=9)
     ax.invert_yaxis()
     ax.set_xlabel("Mean |SHAP| (XGB + LGBM average)")
     ax.set_title("Track A: SHAP Feature Importance\n"
-                 "BH-Significant Features (q=0.10, n=12/30) Highlighted")
+                 f"BH-Significant Features (q=0.10, {len(rej)} of {len(importance)}) Highlighted")
     ax.grid(True, alpha=0.3, axis="x")
 
     legend_els = [
@@ -493,12 +530,6 @@ def fig_shap_importance():
         Patch(facecolor="#cccccc", label="Not significant"),
     ]
     ax.legend(handles=legend_els, loc="lower right", fontsize=9)
-
-    n_b = int(_manifest_value("fdr.track_b.n_selected_bh"))
-    ax.text(0.98, 0.02,
-            f"Track B: {n_b}/30 BH features",
-            transform=ax.transAxes, ha="right", va="bottom", fontsize=8,
-            bbox=dict(boxstyle="round,pad=0.3", facecolor="mistyrose", alpha=0.9))
 
     plt.tight_layout()
     save_all_formats(fig, "fig6_shap_importance")

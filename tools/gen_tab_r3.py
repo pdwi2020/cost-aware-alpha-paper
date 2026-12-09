@@ -330,12 +330,40 @@ def _need(path: Path) -> Path:
     return path
 
 
+def wfopt_summary(metrics: pd.DataFrame, tests: pd.DataFrame, summary: dict) -> dict:
+    """Counts the text quotes about the walk-forward table (manifest wfopt.summary.*)."""
+    sr = metrics.set_index(["strategy", "window_months", "objective"])["net_sharpe"]
+    rw = tests.set_index(["strategy", "window_months", "objective"])["p_romano_wolf"]
+    cols = [(w, o) for w in WINDOWS for o, _ in OBJECTIVES]
+    rivals = [s for s in STRATEGY_ORDER if s != BENCHMARK]
+    caval = [float(sr[(BENCHMARK, *c)]) for c in cols]
+    spa = [float(summary["spa_p"][f"{w}m|{o}"]) for w, o in cols]
+    return {
+        "wfopt.summary.n_columns": len(cols),
+        "wfopt.summary.n_comparisons": len(rivals) * len(cols),
+        "wfopt.summary.n_rw_significant": int(sum(rw[(s, *c)] < RW_LEVEL
+                                                  for s in rivals for c in cols)),
+        "wfopt.summary.n_spa_below": int(sum(p < RW_LEVEL for p in spa)),
+        "wfopt.summary.caval_min_net_sharpe": min(caval),
+        "wfopt.summary.caval_max_net_sharpe": max(caval),
+        "wfopt.summary.n_caval_negative": int(sum(v < 0 for v in caval)),
+        "wfopt.summary.n_caval_last": int(sum(
+            sr[(BENCHMARK, *c)] <= min(sr[(s, *c)] for s in rivals) for c in cols)),
+        "wfopt.summary.best_net_sharpe": float(sr.max()),
+    }
+
+
 def main() -> None:
     metrics = pd.read_parquet(_need(PROC / "wf_strategy_opt_metrics.parquet"))
     tests = pd.read_parquet(_need(PROC / "wf_strategy_opt_tests.parquet"))
     summary = json.loads(_need(STAGING / "wf_strategy_opt.json").read_text())
     (PAPER / "tab_wfopt.tex").write_text(wfopt_sharpe_table(metrics, tests, summary))
     (PAPER / "tab_wfopt_detail.tex").write_text(wfopt_detail_table(metrics))
+    sys.path.insert(0, str(ROOT))
+    import src.manifest as manifest
+    for key, value in wfopt_summary(metrics, tests, summary).items():
+        manifest.record(key, value, stage="wf_strategy_opt",
+                        meta={"source": "wf_strategy_opt_metrics/tests.parquet"})
 
     by_fold = pd.read_parquet(_need(PROC / "predictive_metrics_by_fold.parquet"))
     pooled = pd.read_parquet(_need(PROC / "predictive_metrics_pooled.parquet"))

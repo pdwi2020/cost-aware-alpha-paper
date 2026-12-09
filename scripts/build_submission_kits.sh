@@ -67,6 +67,15 @@ PY
 
 say "$(echo "$DEPS" | wc -l | tr -d ' ') source files"
 
+# --- 1b. Figures must come from the last make_figures run -----------------
+# make_figures.py writes figures/<stem>.png and copies it into paper/. A paper
+# figure that differs from its figures/ twin was not regenerated (the kits
+# shipped the June 2026 figures this way), so refuse to build.
+for f in $(echo "$DEPS" | grep '^fig[0-9].*\.png$'); do
+    [ -e "figures/$f" ] || fail "no figures/$f: run python3 -u src/figures/make_figures.py"
+    cmp -s "$PAPER/$f" "figures/$f" || fail "stale figure $PAPER/$f differs from figures/$f"
+done
+
 # --- 2. Stage the source tree --------------------------------------------
 SRC="$WORK/source"
 mkdir -p "$SRC"

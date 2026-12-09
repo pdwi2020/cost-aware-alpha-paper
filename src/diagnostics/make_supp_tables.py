@@ -391,6 +391,84 @@ def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
     return "\n".join(lines) + "\n"
 
 
+def subperiods_table(sub: pd.DataFrame) -> str:
+    """Year-by-year exploratory 2022-2024 performance of both tracks."""
+    cell = sub.set_index(["track", "period"])
+    periods = [p for p in sub.loc[sub["track"] == "track_a", "period"] if p.isdigit()]
+    full = [p for p in sub["period"].unique() if not p.isdigit()]
+    if len(full) != 1:
+        raise ValueError(f"expected one full-window row, found {full}")
+    lines = [
+        HEADER,
+        r"\begin{table}[h]",
+        r"\centering",
+        r"\caption{Year-by-year net performance on the exploratory 2022--2024 window, "
+        r"base-case costs (spread $3$\,bps, $\eta=0.10$), weekly rebalancing. Gross and "
+        r"net: annualised Sharpe ratios; drag: cost drag in bps per year. Source: "
+        r"\texttt{oos\_subperiods.parquet}, from the window's daily books.}",
+        r"\label{tab:oos_subperiods}",
+        r"\small",
+        r"\begin{tabular}{lcrrrrrr}",
+        r"\toprule",
+        r" & & \multicolumn{3}{c}{Track~A} & \multicolumn{3}{c}{Track~B} \\",
+        r"\cmidrule(lr){3-5}\cmidrule(lr){6-8}",
+        r"Year & Days & Gross & Net & Drag & Gross & Net & Drag \\",
+        r"\midrule",
+    ]
+    for period in periods + full:
+        a, b = cell.loc[("track_a", period)], cell.loc[("track_b", period)]
+        label = period if period.isdigit() else r"\textbf{2022--2024}"
+        lines.append(
+            f"{label} & {int(a['n_days'])} & ${a['gross_sr']:+.3f}$ & ${a['net_sr']:+.3f}$ & "
+            f"${a['cost_drag_bps']:.0f}$ & ${b['gross_sr']:+.3f}$ & ${b['net_sr']:+.3f}$ & "
+            f"${b['cost_drag_bps']:.0f}$ \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
+ABLATION_ROWS = (("baseline", "Baseline (deployed)", "BH", "SHAP"),
+                 ("bh_equal", "Remove SHAP", "BH", "Equal"),
+                 ("all_shap", "Remove FDR", "All", "SHAP"),
+                 ("all_equal", "Remove both", "All", "Equal"))
+
+
+def ablation_table(abl: pd.DataFrame) -> str:
+    """Track A component ablation, in sample and on the exploratory window."""
+    if "window" not in abl.columns:
+        raise KeyError("ablation_oos.parquet predates the Track A ablation; rerun "
+                       "src/backtest/run_ablation.py")
+    cell = abl.set_index(["variant", "window"])
+    lines = [
+        HEADER,
+        r"\begin{table}[h]",
+        r"\centering",
+        r"\caption{Component ablation of the deployed Track~A book. Each row changes "
+        r"one or both signal-construction choices and leaves everything else as "
+        r"deployed (standardised features, signed weights, Screen~0, base costs, "
+        r"weekly rebalancing); selection and weights are frozen from 2013--2021. "
+        r"Gross and net: annualised Sharpe ratios; drag: cost drag in bps per year. "
+        r"Source: \texttt{ablation\_oos.parquet}.}",
+        r"\label{tab:ablation}",
+        r"\small",
+        r"\begin{tabular}{llcrrrrrr}",
+        r"\toprule",
+        r" & & & \multicolumn{3}{c}{IS 2013--2021} & \multicolumn{3}{c}{Expl.\ 2022--2024} \\",
+        r"\cmidrule(lr){4-6}\cmidrule(lr){7-9}",
+        r"Variant & Features & Weights & Gross & Net & Drag & Gross & Net & Drag \\",
+        r"\midrule",
+    ]
+    for key, label, rule, weights in ABLATION_ROWS:
+        cells = []
+        for window in ("is", "expl"):
+            r = cell.loc[(key, window)]
+            cells += [f"${r['gross_sr']:+.3f}$", f"${r['net_sr']:+.3f}$",
+                      f"${r['cost_drag_bps']:.0f}$"]
+        n = int(cell.loc[(key, "is"), "n_features"])
+        lines.append(f"{label} & {n}~({rule}) & {weights} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 def main() -> None:
     spec = yaml.safe_load(SPEC.read_text())
     fdr = pd.read_parquet(DATA / "fdr_results.parquet")
@@ -418,6 +496,12 @@ def main() -> None:
     sens = pd.read_parquet(DATA / "sensitivity_3d.parquet")
     (PAPER / "tab_cost_sweep.tex").write_text(cost_sweep_table(sens))
     print("Wrote paper/tab_cost_sweep.tex")
+    (PAPER / "tab_oos_subperiods.tex").write_text(
+        subperiods_table(pd.read_parquet(DATA / "oos_subperiods.parquet")))
+    print("Wrote paper/tab_oos_subperiods.tex")
+    (PAPER / "tab_ablation.tex").write_text(
+        ablation_table(pd.read_parquet(DATA / "ablation_oos.parquet")))
+    print("Wrote paper/tab_ablation.tex")
 
 
 if __name__ == "__main__":

@@ -238,9 +238,6 @@ SCALAR_ASSERTIONS = [
     ("Locked OOS 2025 CI upper",
      "window.locked_oos_2025.track_a.net_sharpe_ci95_hi", None,
      r"The 95\\% interval runs from~\$-[0-9.]+\$\s*\n?to~\$\+([0-9.]+)\$", 2),
-    ("Ex-mega-cap exploratory net Sharpe",
-     "battery.excl_megacap.track_a.oos_net_sharpe", None,
-     r"ex-mega-cap~\$(-[0-9.]+)\$,\s*\n?mega-cap-only", 3),
     ("Forward window net Sharpe",
      "forward.track_a.net_sharpe", None,
      r"returns a net Sharpe of\s*\n?\$\\mathbf\{(-[0-9.]+)\}\$ \(gross", 3),
@@ -315,6 +312,12 @@ MACRO_BINDINGS = (
     ("Deployed DSR at N=54", "DsrTableTrackANFiveFourDsr", "dsr_table.track_a.n54.dsr"),
     ("IS net Sharpe (weekly)", "ISnet", "backtest.track_a.is_net_sharpe_weekly"),
     ("Worked-example feature", "ExFeature", "anatomy.track_a.example_feature"),
+    ("Ex-mega-cap exploratory net Sharpe", "ExMegaNet",
+     "battery.excl_megacap.track_a.oos_net_sharpe"),
+    ("Exploratory 2022-2024 net Sharpe", "ExplNet",
+     "window.exploratory_2022_2024.track_a.net_sharpe"),
+    ("Logistic Brier skill score", "CalibrationLogisticBssUncalibrated",
+     "calibration.logistic.bss_uncalibrated"),
 )
 
 _DEF = re.compile(r"\\(?:new|renew|provide)command\{\\([A-Za-z]+)\}\{(.*)\}\s*$")

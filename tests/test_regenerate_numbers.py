@@ -248,3 +248,9 @@ def test_baseline_cost_drag_prints_whole_bps():
 
 def test_logo_contribution_is_signed_sharpe():
     assert format_value(0.15564, "attribution.track_a.sector.logo_contribution") == "+0.156"
+
+
+def test_sharpe_rule_reads_the_field_not_the_path():
+    # "sharpe" here names the objective, not the quantity.
+    assert format_value(36.835, "wfopt.w1m.sharpe.caval.max_dd_pct") == "36.84"
+    assert format_value(-0.356, "wfopt.w1m.sharpe.caval.net_sharpe") == "-0.356"

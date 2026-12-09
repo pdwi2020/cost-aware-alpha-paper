@@ -1,204 +1,150 @@
-"""P2.1 — Track B ablation study on OOS 2022-2024.
+"""Component ablation of the deployed composite: FDR selection x SHAP weighting.
 
-Ablation variants (signal reconstruction only, no model retraining):
-  (A) Baseline  : BH-significant features × SHAP weights   (existing)
-  (B) Equal wts : BH-significant features × equal weights
-  (C) No FDR    : All 35 features × SHAP weights
-  (D) No FDR/EW : All 35 features × equal weights
+Four Track A books, each built exactly as the deployed composite is
+(``books.composite_book``: cross-sectionally standardised features, Screen 0,
+water-fill cap, base costs, weekly rebalancing), differing only in the two
+signal-construction choices CAVAL makes:
 
-For each variant, run through PortfolioSimulator (weekly rebalance, base
-cost model, $1M ADV filter) on 2022-2024 holdout. No model retraining.
+    baseline   : BH-selected features, signed SHAP weights   (the deployed book)
+    bh_equal   : BH-selected features, signed equal weights
+    all_shap   : all 30 features,      signed SHAP weights
+    all_equal  : all 30 features,      signed equal weights
 
-The ADV filter ablation is not recomputed (it would require flagging bankrupt
-stocks); the impact is documented inline from the CPWR example in the paper.
+Every weighting carries the sign of the feature's in-sample mean IC
+(``run_pbo_selection_path.signal_weights``), so the variants differ in which
+features enter and how much each counts, never in direction. Selection and
+weights are frozen from the 2013-2021 analysis, and each book is scored in sample
+and on the exploratory 2022-2024 window. The baseline must reproduce the deployed
+figure of each window (manifest) or the run fails.
 
-Outputs:
+An earlier version ablated Track B on raw (unstandardised) features in the
+exploratory window only, while the paper's ablation discusses the deployed
+Track A book.
+
+Output:
     data/processed/ablation_oos.parquet
+    data/processed/is_pnl_track_a.parquet   daily P&L of the deployed in-sample
+                                            book (the baseline row), for Fig. 1
+    manifest: ablation.track_a.<variant>.<window>.{gross_sr, net_sr, cost_drag_bps,
+                                                  n_features}
+              for window in {is, expl}
 
 Run:
     python3 -u src/backtest/run_ablation.py
 """
 
+from __future__ import annotations
+
 import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-import yaml
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.backtest.generate_signals import generate_composite_signal
-from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
+import src.manifest as manifest  # noqa: E402
+from src.backtest import books  # noqa: E402
+from src.backtest.portfolio import PortfolioSimulator  # noqa: E402
+from src.backtest.run_holdout import build_returns_vol_adv_holdout  # noqa: E402
+from src.backtest.run_oos_attribution import book_metrics  # noqa: E402
+from src.fdr import run_pbo_selection_path as sp  # noqa: E402
 
-FEAT_PATH  = ROOT / "data" / "processed" / "features_all.parquet"
-FDR_PATH   = ROOT / "data" / "processed" / "fdr_results.parquet"
-SHAP_PATH  = ROOT / "data" / "processed" / "shap_summary.parquet"
-OHLCV_PATH = ROOT / "data" / "processed" / "daily_ohlcv_v3.parquet"
-CFG_PATH   = ROOT / "configs" / "backtest.yaml"
-OUT        = ROOT / "data" / "processed" / "ablation_oos.parquet"
-
-OOS_START = "2022-01-01"
-OOS_END   = "2024-12-31"
+TRACK = "track_a"
 REBAL_FREQ = 5
-VOL_WINDOW = 21
-TRACK      = "track_b"
+OUT = ROOT / "data" / "processed" / "ablation_oos.parquet"
+IS_PNL = ROOT / "data" / "processed" / "is_pnl_track_a.parquet"
+TOLERANCE = 5e-3
+
+# (key, label, selection rule, weighting)
+VARIANTS = (
+    ("baseline", "Baseline (BH + SHAP)", "bh", "shap"),
+    ("bh_equal", "BH + equal weights", "bh", "equal"),
+    ("all_shap", "All features + SHAP", "all", "shap"),
+    ("all_equal", "All features + equal weights", "all", "equal"),
+)
+
+# (key, start, end, manifest key of the deployed book's net Sharpe ratio)
+WINDOWS = (
+    ("is", sp.IS_START, sp.IS_END, "backtest.track_a.is_net_sharpe_weekly"),
+    ("expl", "2022-01-01", "2024-12-31", "window.exploratory_2022_2024.track_a.net_sharpe"),
+)
 
 
-def log(msg): print(msg, flush=True)
+def log(msg: str) -> None:
+    print(msg, flush=True)
 
 
-def sharpe_ann(r):
-    s  = np.array(r, dtype=float)
-    sd = s.std(ddof=1)
-    return float(s.mean() / sd * np.sqrt(252)) if sd > 1e-12 else np.nan
+def window_panel(ohlcv: pd.DataFrame, tickers: list[str], window: str, start: str, end: str):
+    """The market panel each window's deployed book is scored on.
+
+    In sample this is the panel of the in-sample stages (returns clipped at
+    +/-50%); out of sample it is run_holdout's, so the baseline reproduces the
+    window evaluation.
+    """
+    if window == "is":
+        return books.load_market_panel(ohlcv, tickers, start, end)
+    returns, vol, adv, _ = build_returns_vol_adv_holdout(ohlcv, tickers, start, end)
+    return returns, vol, adv
 
 
-def main():
+def check_reproduces(window: str, net_sr: float, deployed) -> None:
+    """Fail when the baseline book does not reproduce the deployed figure."""
+    if deployed is None:
+        raise RuntimeError(f"{window}: deployed net Sharpe ratio missing from the manifest")
+    if abs(net_sr - float(deployed)) > TOLERANCE:
+        raise RuntimeError(f"{window}: baseline net SR {net_sr:+.4f} does not reproduce the "
+                           f"deployed figure {float(deployed):+.4f}")
+
+
+def main() -> int:
     t0 = time.time()
-    log("=== P2.1 Track B OOS Ablation ===\n")
+    log(f"=== Component ablation: {TRACK} ===")
+    feat_df = pd.read_parquet(sp.FEAT_PATH)
+    fdr = pd.read_parquet(sp.FDR_PATH)
+    shap_df = pd.read_parquet(sp.SHAP_PATH)
+    ohlcv = pd.read_parquet(sp.OHLCV_PATH)
+    track_fdr = fdr.loc[fdr["track"] == TRACK].reset_index(drop=True)
+    shap_summary = (shap_df.loc[shap_df["track"] == TRACK]
+                    .groupby("feature")["mean_abs_shap"].mean())
+    tickers = feat_df.index.get_level_values("ticker").unique().tolist()
+    base = sp.COST_SETTINGS[0]
+    sim = PortfolioSimulator(config_path=str(sp.CFG_PATH), spread_bps=base["spread_bps"],
+                             impact_coeff=base["impact_coeff"])
 
-    with open(CFG_PATH) as f:
-        cfg = yaml.safe_load(f)
+    rows = []
+    for window, start, end, deployed_key in WINDOWS:
+        panel = window_panel(ohlcv, tickers, window, start, end)
+        for key, label, rule, weighting in VARIANTS:
+            feats = sp.selected_features(rule, track_fdr)
+            weights = sp.signal_weights(feats, weighting, track_fdr, shap_summary)
+            pnl = books.composite_book(feat_df, weights, panel, sim,
+                                       rebal_freq=REBAL_FREQ, start=start, end=end)
+            m = book_metrics(pnl)
+            if key == "baseline":
+                check_reproduces(window, m["net_sr"], manifest.get(deployed_key))
+                if window == "is":
+                    pnl.to_parquet(IS_PNL)   # the deployed in-sample book (Fig. 1)
+            rows.append({"track": TRACK, "window": window, "variant": key, "label": label,
+                         "n_features": len(feats), **m})
+            log(f"  {window:4s} {label:<30s} ({len(feats):2d}): gross {m['gross_sr']:+.3f}  "
+                f"net {m['net_sr']:+.3f}  drag {m['cost_drag_bps']:.0f} bps")
 
-    fdr_df  = pd.read_parquet(FDR_PATH)
-    shap_df = pd.read_parquet(SHAP_PATH)
-    # Lean load: the frozen-specification columns only. The full float64 panel
-    # is 683 MB on disk and drove this 8 GB machine into swap.
-    from src.data.lean_load import load_features_lean
-
-    feat_df = load_features_lean(FEAT_PATH)
-    ohlcv   = pd.read_parquet(OHLCV_PATH)
-
-    # Normalise index
-    if isinstance(feat_df.index, pd.MultiIndex):
-        new_levels = []
-        for lvl in feat_df.index.levels:
-            try:
-                new_levels.append(pd.to_datetime(lvl))
-            except Exception:
-                new_levels.append(lvl)
-        feat_df.index = feat_df.index.set_levels(new_levels)
-
-    # FDR-selected features for Track B
-    fdr_b = fdr_df[fdr_df.track == TRACK]
-    bh_features = fdr_b.loc[fdr_b.bh_rejected, "feature"].tolist()
-    all_features = fdr_b["feature"].tolist()   # all 35 SHAP-surviving features
-
-    if not all_features:
-        log(f"  [SKIP] No features found for {TRACK} — aborting ablation.")
-        return
-
-    fdr_sign_bh  = {r.feature: np.sign(r.ic_bar) for _, r in fdr_b[fdr_b.bh_rejected].iterrows()}
-    fdr_sign_all = {r.feature: np.sign(r.ic_bar) for _, r in fdr_b.iterrows()}
-
-    # SHAP weights for Track B (average across models and folds)
-    shap_b = shap_df[shap_df.track == TRACK] if "track" in shap_df.columns else shap_df
-    shap_agg = shap_b.groupby("feature")["mean_abs_shap"].mean()
-    shap_agg = shap_agg / shap_agg.sum()  # normalise
-    shap_weights_bh  = {f: float(shap_agg.get(f, 1.0 / max(len(bh_features), 1)))  for f in bh_features}
-    shap_weights_all = {f: float(shap_agg.get(f, 1.0 / max(len(all_features), 1))) for f in all_features}
-
-    # OOS OHLCV data
-    oos_mask = (
-        (ohlcv["date"] >= pd.Timestamp(OOS_START)) &
-        (ohlcv["date"] <= pd.Timestamp(OOS_END))
-    )
-    oos_ohlcv  = ohlcv[oos_mask]
-    tickers    = oos_ohlcv["ticker"].unique().tolist()
-    close_w    = oos_ohlcv.pivot(index="date", columns="ticker", values="close").sort_index()
-    vol_w      = oos_ohlcv.pivot(index="date", columns="ticker", values="volume").fillna(0)
-    returns    = close_w.pct_change()
-    vol        = returns.rolling(VOL_WINDOW, min_periods=10).std()
-    adv        = (close_w * vol_w).rolling(VOL_WINDOW, min_periods=10).mean()
-    date_mask  = (returns.index >= pd.Timestamp(OOS_START)) & (returns.index <= pd.Timestamp(OOS_END))
-    returns    = returns[date_mask]
-    vol        = vol[date_mask]
-    adv        = adv[date_mask]
-
-    # OOS feature slice
-    if isinstance(feat_df.index, pd.MultiIndex):
-        lvl_names  = feat_df.index.names
-        date_level = 0 if "date" in str(lvl_names[0]) else 1
-        if date_level == 1:
-            # (ticker, date)
-            date_vals = feat_df.index.get_level_values(1)
-        else:
-            date_vals = feat_df.index.get_level_values(0)
-        oos_feat = feat_df[
-            (date_vals >= pd.Timestamp(OOS_START)) &
-            (date_vals <= pd.Timestamp(OOS_END))
-        ]
-    else:
-        raise ValueError("Expected MultiIndex")
-
-    sim = PortfolioSimulator(config_path=str(CFG_PATH))
-    min_adv = cfg.get("min_adv_dollars", 1e6)
-    aum     = cfg.get("aum_dollars", 1e8)
-
-    variants = [
-        ("Baseline (BH + SHAP)",    bh_features,  shap_weights_bh,  fdr_sign_bh,  False),
-        ("BH + Equal weights",       bh_features,  None,             fdr_sign_bh,  True),
-        ("All features + SHAP",      all_features, shap_weights_all, fdr_sign_all, False),
-        ("All features + Equal wts", all_features, None,             fdr_sign_all, True),
-    ]
-
-    results = []
-    for label, feats, sw, fs, eq in variants:
-        log(f"\n  {label}  ({len(feats)} features, {'equal wts' if eq else 'SHAP wts'})")
-        available = [f for f in feats if f in oos_feat.columns]
-        if not available:
-            log("  ERROR: no available features!")
-            continue
-
-        # Build the composite with the deployed rule (features winsorised and
-        # z-scored per date, generate_signals.generate_composite_signal).
-        weights = pd.Series({f: ((1.0 / len(available)) if eq else float(sw.get(f, 1.0)))
-                                * float(fs.get(f, 1.0)) for f in available})
-        sig_wide = generate_composite_signal(oos_feat, weights, OOS_START, OOS_END)
-
-        # Align columns
-        common_t = [t for t in sig_wide.columns if t in returns.columns]
-        if not common_t:
-            log("  ERROR: no common tickers!")
-            continue
-
-        positions = build_positions_screen0(sig_wide[common_t], feat_df, sim, REBAL_FREQ)
-        pnl = sim.simulate_pnl(
-            positions,
-            returns[common_t],
-            vol=vol[common_t],
-            adv_dollars=adv[common_t],
-            aum_dollars=aum,
-            min_adv_dollars=min_adv,
-        )
-        m = sim.compute_metrics(pnl)
-        res = {
-            # The track was implicit in this file, so a consumer had to know
-            # that TRACK is track_b to interpret the rows. Make it explicit.
-            "track":     TRACK,
-            "variant":   label,
-            "n_features": len(available),
-            "gross_sr":  m.get("gross_pnl_sharpe", np.nan),
-            "net_sr":    m.get("net_pnl_sharpe", np.nan),
-            "max_dd":    m.get("net_pnl_max_dd", np.nan),
-            "annual_to": m.get("annual_turnover", np.nan),
-            "cost_drag": m.get("cost_drag_bps", np.nan),
-        }
-        log(f"    gross SR={res['gross_sr']:+.3f}  net SR={res['net_sr']:+.3f}  "
-            f"TO={res['annual_to']:.1f}x  drag={res['cost_drag']:.0f}bps/yr")
-        results.append(res)
-
-    out = pd.DataFrame(results)
+    out = pd.DataFrame(rows)
     out.to_parquet(OUT, index=False)
-    pd.set_option("display.width", 180)
-    print("\n=== Ablation Summary ===")
-    print(out.round(3).to_string(index=False))
-    print(f"\nSaved → {OUT}")
-    log(f"Total elapsed: {time.time()-t0:.1f}s")
+    for r in out.itertuples():
+        ns = f"ablation.{TRACK}.{r.variant}.{r.window}"
+        meta = {"rebal": REBAL_FREQ, "weights_frozen_from": f"{sp.IS_START}..{sp.IS_END}"}
+        manifest.record(f"{ns}.gross_sr", float(r.gross_sr), stage="ablation", track="A", meta=meta)
+        manifest.record(f"{ns}.net_sr", float(r.net_sr), stage="ablation", track="A", meta=meta)
+        manifest.record(f"{ns}.cost_drag_bps", float(r.cost_drag_bps), stage="ablation",
+                        track="A", meta=meta)
+        manifest.record(f"{ns}.n_features", int(r.n_features), stage="ablation", track="A",
+                        meta=meta)
+    log(f"Saved -> {OUT} ({time.time() - t0:.0f}s)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

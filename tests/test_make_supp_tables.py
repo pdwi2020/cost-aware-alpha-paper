@@ -180,3 +180,27 @@ def test_brier_table_rows_and_count():
     assert r"$N=852{,}007$" in tex
     assert r"Logistic (uncalibrated) & $0.2474$ & $0.0024$ & $+0.010$ \\" in tex
     assert tex.count(r"\\") == 4
+
+
+def test_ablation_table_rows_and_old_schema():
+    from src.diagnostics.make_supp_tables import ABLATION_ROWS, ablation_table
+    rows = [{"variant": k, "window": w, "n_features": 7 if k.startswith(("base", "bh")) else 30,
+             "gross_sr": 0.1, "net_sr": -0.05, "cost_drag_bps": 170.0}
+            for k, *_ in ABLATION_ROWS for w in ("is", "expl")]
+    tex = ablation_table(pd.DataFrame(rows))
+    assert "Remove FDR & 30~(All) & SHAP" in tex
+    assert tex.count("$-0.050$") == 8 and "\\label{tab:ablation}" in tex
+    with pytest.raises(KeyError, match="predates"):
+        ablation_table(pd.DataFrame(rows).drop(columns="window"))
+
+
+def test_subperiods_table_orders_years_then_full_window():
+    from src.diagnostics.make_supp_tables import subperiods_table
+    rows = [{"track": t, "period": p, "n_days": 250, "gross_sr": 0.1, "net_sr": -0.2,
+             "cost_drag_bps": 180.0}
+            for t in ("track_a", "track_b") for p in ("2022", "2023", "2024", "OOS (2022-24)")]
+    tex = subperiods_table(pd.DataFrame(rows))
+    body = [l for l in tex.splitlines() if l.startswith(("2022", "2023", "2024", "\\textbf"))]
+    assert [l.split(" &")[0] for l in body] == ["2022", "2023", "2024", "\\textbf{2022--2024}"]
+    with pytest.raises(ValueError, match="one full-window"):
+        subperiods_table(pd.DataFrame(rows[:3] + rows[4:7]))

@@ -26,11 +26,11 @@ CHAIN_ORDER=(
   sensitivity_v3 baselines_v3
   tab_ta_fdr ta_fdr_power feature_anatomy online_fdr factor_hedge
   fdr_seed_stability dsr pbo_walk_forward
-  excl_megacap_v3 regime_signal_v3 ablation_v3 ml_baseline_v3 mlp_baseline_v3
+  excl_megacap_v3 regime_signal_v3 ml_baseline_v3 mlp_baseline_v3
   conformal_v3
   holdout_locked holdout_exploratory holdout_exploratory_forward oos_subperiods
   aum_sweep turnover_decomp r3b_cross_universe aci brier_calibration
-  attribution
+  attribution ablation
   wf_strategy_opt predictive_metrics lag_study
   universe_funnel record_synthesis tab_windows tab_universe_funnel tab_baselines
   tab_rebal tab_cost_calibrated tab_r3 supp_tables regenerate_numbers make_figures

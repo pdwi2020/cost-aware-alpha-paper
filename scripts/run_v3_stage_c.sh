@@ -80,8 +80,6 @@ run_stage excl_megacap_v3 3600 data/processed/excl_megacap_metrics.parquet \
     src/backtest/run_excl_megacap.py            || FAILED="$FAILED excl_megacap"
 run_stage regime_signal_v3 5400 data/processed/regime_signal_results.parquet \
     src/backtest/run_regime_signal.py           || FAILED="$FAILED regime_signal"
-run_stage ablation_v3 5400 data/processed/ablation_oos.parquet \
-    src/backtest/run_ablation.py                || FAILED="$FAILED ablation"
 run_stage ml_baseline_v3 7200 data/processed/ml_baseline_metrics.parquet \
     src/baselines/run_ml_baseline.py            || FAILED="$FAILED ml_baseline"
 run_stage mlp_baseline_v3 7200 data/processed/mlp_ic_by_fold.parquet \

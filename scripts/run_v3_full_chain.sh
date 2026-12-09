@@ -164,6 +164,10 @@ step aci 3600 python3 -u src/calibration/run_aci.py
 step brier_calibration 3600 python3 -u src/calibration/run_brier_calibration.py
 # Feature-group attribution of the deployed in-sample book (checks it reproduces it).
 step attribution 1800 python3 -u src/backtest/run_oos_attribution.py
+# Component ablation (FDR selection x SHAP weighting) of the deployed book, in
+# sample and on 2022-2024. Its baseline must reproduce both deployed figures,
+# so it runs after run_holdout has written them.
+step ablation 1800 python3 -u src/backtest/run_ablation.py
 
 # Reviewer 3 (Comments 1, 3, 4): walk-forward strategy optimisation, predictive
 # metrics on the saved walk-forward predictions, and the explicit-lag study
