@@ -152,3 +152,67 @@ class TestHelpers:
         assert rdp._nearest_known_ratio(2.02) == 2.0
         assert rdp._nearest_known_ratio(0.4999) == 0.5
         assert rdp._nearest_known_ratio(1.27) is None
+
+
+class TestPublicRecordSplits:
+    """Splits confirmed in the public record but missed for want of a volume jump."""
+
+    closes = [100.0, 101.0, 99.0, 50.0, 50.5, 49.5]
+    volumes = [1e6, 1.1e6, 0.9e6, 1.0e6, 1.1e6, 0.9e6]   # volume already adjusted
+
+    def test_detector_misses_split_without_volume_leg(self):
+        assert rdp.detect_split_factors(_series(self.closes, self.volumes)) == []
+
+    def test_override_on_the_jump_is_applied(self):
+        df = _series(self.closes, self.volumes)
+        day = df["date"].iloc[3]
+        out = rdp.public_record_splits(
+            df, [{"date": day, "factor": 2.0, "source": "8-K"}], detected=[])
+        assert len(out) == 1
+        assert out[0]["evidence"] == "public_record"
+        assert out[0]["price_ratio"] == 99.0 / 50.0
+        adjusted = rdp.apply_split_adjustment(df, out)
+        rets = adjusted["close"].pct_change().dropna()
+        assert rets.abs().max() < 0.05
+
+    def test_override_with_wrong_date_stops_the_build(self):
+        df = _series(self.closes, self.volumes)
+        wrong = df["date"].iloc[2]
+        try:
+            rdp.public_record_splits(
+                df, [{"date": wrong, "factor": 2.0, "source": "8-K"}], detected=[])
+        except ValueError as exc:
+            assert "does not match factor" in str(exc)
+        else:
+            raise AssertionError("an override off the price jump must raise")
+
+    def test_override_with_no_bar_stops_the_build(self):
+        df = _series(self.closes, self.volumes)
+        try:
+            rdp.public_record_splits(
+                df, [{"date": pd.Timestamp("2030-01-02"), "factor": 2.0, "source": ""}],
+                detected=[])
+        except ValueError as exc:
+            assert "no bar" in str(exc)
+        else:
+            raise AssertionError("an override without a bar must raise")
+
+    def test_override_already_detected_is_not_applied_twice(self):
+        df = _series(self.closes, self.volumes)
+        day = df["date"].iloc[3]
+        detected = [{"date": day, "factor": 2.0}]
+        assert rdp.public_record_splits(
+            df, [{"date": day, "factor": 2.0, "source": ""}], detected) == []
+
+    def test_load_split_overrides_groups_by_ticker(self, tmp_path):
+        path = tmp_path / "split_overrides.csv"
+        path.write_text("ticker,date,factor,source\n"
+                        "AAA,2014-06-26,2.0,x\nAAA,2016-01-04,3.0,y\nBBB,2012-01-26,2.0,z\n")
+        table = rdp.load_split_overrides(path)
+        assert sorted(table) == ["AAA", "BBB"]
+        assert [o["factor"] for o in table["AAA"]] == [2.0, 3.0]
+
+    def test_shipped_override_file_parses(self):
+        table = rdp.load_split_overrides()
+        assert {"RAI", "COG", "NBL", "CELG", "TMK"} <= set(table)
+        assert all(o["source"] for rows in table.values() for o in rows)

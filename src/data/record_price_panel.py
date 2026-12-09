@@ -32,13 +32,22 @@ Each ticker-year falls in one of three classes:
   security under some retired ones, while the 1-minute store keys each symbol
   as it traded at the time, so it holds the index member.
 
+Identity mismatches are corrected in the panel through
+``config/price_source_overrides.csv``, which ``--write-source-overrides``
+derives from the table (`source_overrides`): a ticker wrong in every year
+checked takes the 1-minute store for its whole history, and a ticker wrong only
+before a merger or rename loses those years. The file is merged, never
+replaced, so re-running the check on the corrected panel (where the mismatches
+are gone) keeps the record of what was corrected; ``data.price_panel.overrides.*``
+is recorded from it.
+
 The ticker-year table is cached in
 ``results/universe_v3/minute_overlap_by_ticker_year.csv``; the 1-minute store
 (an external drive) is read only when that file is missing or ``--refresh`` is
 given.
 
 Run:
-    python3 -u src/data/record_price_panel.py [--refresh]
+    python3 -u src/data/record_price_panel.py [--refresh] [--write-source-overrides]
 """
 
 from __future__ import annotations
@@ -61,6 +70,8 @@ COVERAGE = UNIVERSE_DIR / "coverage_by_year.csv"
 UNRECOVERABLE = UNIVERSE_DIR / "unrecoverable.csv"
 SPLITS = UNIVERSE_DIR / "splits_adjusted.csv"
 CROSS_SOURCE_CACHE = UNIVERSE_DIR / "minute_overlap_by_ticker_year.csv"
+SOURCE_OVERRIDES = ROOT / "config" / "price_source_overrides.csv"
+OVERRIDE_COLUMNS = ["ticker", "action", "start", "end", "n_years", "evidence"]
 
 MINUTE_SOURCE = "finnhub_1m_session"
 YEARS = tuple(range(2010, 2026))
@@ -216,10 +227,75 @@ def cross_source_summary(table: pd.DataFrame, member_days_by_ticker_year: pd.Ser
     }
 
 
+def source_overrides(table: pd.DataFrame, first_year: int = YEARS[0]) -> pd.DataFrame:
+    """Panel corrections for the identity ticker-years of a cross-source table.
+
+    A ticker whose every classed year is an identity mismatch takes the
+    1-minute store for its whole history (``minute_store``). Otherwise each
+    contiguous run of mismatched years is dropped (``drop``); a run that begins
+    in the first year checked extends back to the start of the panel, because
+    the warm-up rows before it come from the same series.
+    """
+    classed = table[table["class"] != "short"]
+    rows = []
+    for ticker, g in classed.groupby("ticker"):
+        bad_rows = g[g["class"] == "identity"]
+        bad = sorted(int(y) for y in bad_rows["year"])
+        if not bad:
+            continue
+        stats = (f"cross-source check: {len(bad)} identity ticker-year(s), "
+                 f"mean share of days agreeing {bad_rows['share_agree'].mean():.2f}, "
+                 f"mean return correlation {bad_rows['return_correlation'].mean():.2f}")
+        if len(bad) == len(g):
+            rows.append({"ticker": ticker, "action": "minute_store", "start": "", "end": "",
+                         "n_years": len(bad),
+                         "evidence": f"wrong in every year checked ({bad[0]}-{bad[-1]}); {stats}"})
+            continue
+        runs: list[list[int]] = []
+        for y in bad:
+            if runs and y == runs[-1][1] + 1:
+                runs[-1][1] = y
+            else:
+                runs.append([y, y])
+        for a, b in runs:
+            rows.append({"ticker": ticker, "action": "drop",
+                         "start": "1900-01-01" if a == first_year else f"{a}-01-01",
+                         "end": f"{b}-12-31", "n_years": b - a + 1,
+                         "evidence": f"wrong in {a}-{b}, agrees later; {stats}"})
+    return pd.DataFrame(rows, columns=OVERRIDE_COLUMNS)
+
+
+def merge_overrides(existing: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """Union of two override tables; an existing row wins over a new duplicate."""
+    both = pd.concat([existing, new], ignore_index=True).fillna({"start": "", "end": ""})
+    both = both.drop_duplicates(["ticker", "action", "start", "end"], keep="first")
+    return both.sort_values(["ticker", "start"]).reset_index(drop=True)[OVERRIDE_COLUMNS]
+
+
+def override_facts(overrides: pd.DataFrame, member_days: pd.DataFrame) -> dict[str, int]:
+    """What the overrides correct, with member-days inside the dropped ranges."""
+    drops = overrides[overrides["action"] == "drop"]
+    dropped = 0
+    for _, r in drops.iterrows():
+        m = member_days[(member_days["ticker"] == r["ticker"])
+                        & (member_days["date"] >= pd.Timestamp(r["start"]))
+                        & (member_days["date"] <= pd.Timestamp(r["end"]))]
+        dropped += len(m)
+    return {
+        "n_tickers": int(overrides["ticker"].nunique()),
+        "n_ticker_years": int(overrides["n_years"].sum()),
+        "n_minute_store": int((overrides["action"] == "minute_store").sum()),
+        "n_drop_tickers": int(drops["ticker"].nunique()),
+        "dropped_member_days": int(dropped),
+    }
+
+
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--refresh", action="store_true",
                         help="recompute the cross-source check from the 1-minute store")
+    parser.add_argument("--write-source-overrides", action="store_true",
+                        help=f"merge the table's identity corrections into {SOURCE_OVERRIDES.name}")
     args = parser.parse_args(argv)
 
     panel = pd.read_parquet(PANEL, columns=["ticker", "date", "close", "source"])
@@ -230,7 +306,10 @@ def main(argv=None) -> None:
     facts = source_counts(panel)
     facts.update(coverage_facts(pd.read_csv(COVERAGE), first=2010, last=2024))
     facts["n_unrecoverable"] = int(len(pd.read_csv(UNRECOVERABLE)))
-    facts["n_split_adjustments"] = int(len(pd.read_csv(SPLITS)))
+    splits = pd.read_csv(SPLITS)
+    facts["n_split_adjustments"] = int(len(splits))
+    facts["n_split_public_record"] = int(
+        (splits["evidence"] == "public_record").sum()) if "evidence" in splits else 0
     for name, value in facts.items():
         manifest.record(f"data.price_panel.{name}", value, stage=STAGE)
 
@@ -244,6 +323,21 @@ def main(argv=None) -> None:
     for name, value in summary.items():
         manifest.record(f"data.cross_source.{name}", value, stage=STAGE,
                         meta={"years": [YEARS[0], YEARS[-1]]})
+
+    if args.write_source_overrides:
+        existing = (pd.read_csv(SOURCE_OVERRIDES, dtype=str, keep_default_na=False)
+                    if SOURCE_OVERRIDES.exists() else pd.DataFrame(columns=OVERRIDE_COLUMNS))
+        existing["n_years"] = pd.to_numeric(existing["n_years"])
+        merged = merge_overrides(existing, source_overrides(table))
+        SOURCE_OVERRIDES.parent.mkdir(parents=True, exist_ok=True)
+        merged.to_csv(SOURCE_OVERRIDES, index=False)
+        print(f"{SOURCE_OVERRIDES.relative_to(ROOT)}: {len(merged)} rows")
+    if SOURCE_OVERRIDES.exists():
+        overrides = pd.read_csv(SOURCE_OVERRIDES, dtype=str, keep_default_na=False)
+        overrides["n_years"] = pd.to_numeric(overrides["n_years"])
+        for name, value in override_facts(overrides, member_days).items():
+            manifest.record(f"data.price_panel.overrides.{name}", value, stage=STAGE)
+            summary[f"overrides.{name}"] = value
 
     for name, value in {**facts, **summary}.items():
         print(f"{name:28s} {value}")

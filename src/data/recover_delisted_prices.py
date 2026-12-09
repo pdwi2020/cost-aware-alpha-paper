@@ -26,7 +26,12 @@ aggregates 09:30-16:00 ET, which reproduces the official close.
 **Splits.** These bars are unadjusted, so a 2-for-1 split looks like a -50% day.
 `detect_split_factors` flags a candidate only when a large price jump is matched
 by a compensating volume jump, and `apply_split_adjustment` rebuilds a
-continuous series from it.
+continuous series from it. The volume leg is not always there: in some months the
+store's volume is already adjusted, so a 2-for-1 split shows a halved price on
+unchanged volume. Splits confirmed in the public record but missed for that
+reason are listed, with their source, in ``config/split_overrides.csv`` and
+applied as well (`public_record_splits`); each must match a price jump of its
+ratio on its date, or the build stops.
 
 Run
 ---
@@ -55,6 +60,7 @@ CACHE_DIR = Path(
 )
 MEMBERSHIP = ROOT / "datasets" / "sp500_daily_pit" / "membership_daily.parquet"
 UNRECOVERABLE = ROOT / "results" / "universe_v3" / "unrecoverable.csv"
+SPLIT_OVERRIDES = ROOT / "config" / "split_overrides.csv"
 REPORT = ROOT / "results" / "universe_v3" / "recovered_from_1min.csv"
 SPLITS_REPORT = ROOT / "results" / "universe_v3" / "splits_adjusted.csv"
 
@@ -213,6 +219,61 @@ def detect_split_factors(df: pd.DataFrame) -> list[dict]:
     return out
 
 
+# An override must sit on a price jump within this relative distance of its
+# ratio; a wrong date or ratio in the override file stops the build.
+OVERRIDE_RATIO_TOL = 0.06
+
+
+def load_split_overrides(path: Path = SPLIT_OVERRIDES) -> dict[str, list[dict]]:
+    """Public-record splits by ticker: {ticker: [{date, factor, source}, ...]}."""
+    if not path.exists():
+        return {}
+    table = pd.read_csv(path, parse_dates=["date"])
+    return {
+        t: g[["date", "factor", "source"]].to_dict("records")
+        for t, g in table.groupby("ticker")
+    }
+
+
+def public_record_splits(df: pd.DataFrame, overrides: list[dict],
+                         detected: list[dict]) -> list[dict]:
+    """Split records for public-record splits the detector did not find.
+
+    ``overrides`` holds the first split-adjusted trading day and the factor of
+    each split. Each is checked against the bars: the close-to-close price
+    ratio into that day must be within ``OVERRIDE_RATIO_TOL`` of the factor.
+    """
+    d = df.sort_values("date").reset_index(drop=True)
+    dates = pd.to_datetime(d["date"])
+    found = {pd.Timestamp(s["date"]) for s in detected}
+    out = []
+    for o in overrides:
+        day = pd.Timestamp(o["date"])
+        if day in found:
+            continue
+        hit = np.flatnonzero((dates == day).to_numpy())
+        if len(hit) == 0 or hit[0] == 0:
+            raise ValueError(f"split override {day.date()}: no bar on or before that day")
+        i = int(hit[0])
+        price_ratio = float(d.loc[i - 1, "close"] / d.loc[i, "close"])
+        factor = float(o["factor"])
+        if abs(price_ratio - factor) / factor > OVERRIDE_RATIO_TOL:
+            raise ValueError(
+                f"split override {day.date()}: price ratio {price_ratio:.3f} "
+                f"does not match factor {factor:g}")
+        prev_v, cur_v = float(d.loc[i - 1, "volume"]), float(d.loc[i, "volume"])
+        out.append({
+            "date": day,
+            "price_ratio": price_ratio,
+            "volume_ratio": cur_v / prev_v if prev_v > 0 else float("nan"),
+            "factor": factor,
+            "neighbour_max_abs_ret": float("nan"),
+            "evidence": "public_record",
+            "source": o["source"],
+        })
+    return out
+
+
 def apply_split_adjustment(df: pd.DataFrame, splits: list[dict]) -> pd.DataFrame:
     """Rebuild a continuous series by dividing pre-split prices by the factor."""
     if not splits:
@@ -273,6 +334,7 @@ def recover(tickers: list[str], refresh: bool = False) -> pd.DataFrame:
         for f in month_files(start, end):
             per_month.setdefault(f, []).append(t)
 
+    overrides = load_split_overrides()
     con = duckdb.connect()
     split_rows: list[dict] = []
     frames: dict[str, list[pd.DataFrame]] = {t: [] for t in todo}
@@ -296,7 +358,10 @@ def recover(tickers: list[str], refresh: bool = False) -> pd.DataFrame:
         daily["date"] = pd.to_datetime(daily["date"])
         daily = daily.drop_duplicates(["ticker", "date"]).sort_values("date")
 
-        splits = detect_split_factors(daily)
+        splits = [{**s, "evidence": "detected", "source": ""}
+                  for s in detect_split_factors(daily)]
+        splits += public_record_splits(daily, overrides.get(t, []), splits)
+        splits.sort(key=lambda s: s["date"])
         adjusted = apply_split_adjustment(daily, splits)
         adjusted["adj_close"] = adjusted["close"]      # no dividend data in this source
         adjusted["source"] = "finnhub_1m_session"
@@ -324,6 +389,8 @@ def recover(tickers: list[str], refresh: bool = False) -> pd.DataFrame:
                 "price_ratio": round(s["price_ratio"], 4),
                 "volume_ratio": round(s["volume_ratio"], 4),
                 "neighbour_max_abs_ret": round(s["neighbour_max_abs_ret"], 4),
+                "evidence": s["evidence"],
+                "source": s["source"],
             })
 
     report = pd.DataFrame(rows).sort_values("ticker")
@@ -336,9 +403,19 @@ def recover(tickers: list[str], refresh: bool = False) -> pd.DataFrame:
     report.to_csv(REPORT, index=False)
     # Every adjustment is auditable: the paper reports how many bars were
     # rescaled and on what evidence, rather than silently altering prices.
-    if split_rows:
-        pd.DataFrame(split_rows).sort_values(["ticker", "date"]).to_csv(SPLITS_REPORT, index=False)
-        log(f"split detail -> {SPLITS_REPORT.relative_to(ROOT)}")
+    # Merged like the report: rebuilding a subset replaces only its own rows.
+    splits_out = pd.DataFrame(split_rows, columns=[
+        "ticker", "date", "factor", "price_ratio", "volume_ratio",
+        "neighbour_max_abs_ret", "evidence", "source"])
+    if SPLITS_REPORT.exists():
+        previous = pd.read_csv(SPLITS_REPORT)
+        if "evidence" not in previous.columns:
+            previous["evidence"] = "detected"
+            previous["source"] = ""
+        previous = previous[~previous["ticker"].isin(todo)]
+        splits_out = pd.concat([previous, splits_out], ignore_index=True)
+    splits_out.sort_values(["ticker", "date"]).to_csv(SPLITS_REPORT, index=False)
+    log(f"split detail -> {SPLITS_REPORT.relative_to(ROOT)}")
     return report
 
 

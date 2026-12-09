@@ -64,6 +64,11 @@ MEMBERSHIP_PARQUET = PIT_DIR / "membership_daily.parquet"
 PROCESSED_DIR = ROOT / "data" / "processed"
 OLD_OHLCV_PARQUET = PROCESSED_DIR / "daily_ohlcv.parquet"
 NEW_OHLCV_PARQUET = PROCESSED_DIR / "daily_ohlcv_v3.parquet"
+# Where yfinance serves another company's history under a member's symbol
+# (src/data/record_price_panel.py finds these by comparing it with the 1-minute
+# store): `minute_store` treats yfinance as not serving the ticker at all,
+# `drop` removes its yfinance rows between `start` and `end`.
+PRICE_SOURCE_OVERRIDES = ROOT / "config" / "price_source_overrides.csv"
 
 RESULTS_DIR = ROOT / "results" / "universe_v3"
 SP500_HOLDINGS_DIR = ROOT / "datasets" / "sp500_holdings"
@@ -583,6 +588,32 @@ def _finnhub_cache_path(ticker: str) -> Path:
     return FINNHUB_CACHE_DIR / f"{ticker.replace('/', '_')}.parquet"
 
 
+def load_price_source_overrides(path: Path = PRICE_SOURCE_OVERRIDES
+                                ) -> tuple[set[str], dict[str, list[tuple]]]:
+    """(tickers to take from the 1-minute store, {ticker: [(start, end), ...]})."""
+    if not path.exists():
+        return set(), {}
+    table = pd.read_csv(path, parse_dates=["start", "end"])
+    unknown = set(table["action"]) - {"minute_store", "drop"}
+    if unknown:
+        raise ValueError(f"{path.name}: unknown action(s) {sorted(unknown)}")
+    minute_only = set(table.loc[table["action"] == "minute_store", "ticker"])
+    drops = table[table["action"] == "drop"]
+    ranges = {t: list(zip(g["start"], g["end"])) for t, g in drops.groupby("ticker")}
+    return minute_only, ranges
+
+
+def drop_yfinance_ranges(df: pd.DataFrame, ranges: list[tuple]) -> pd.DataFrame:
+    """Remove the rows dated within any of the closed ``(start, end)`` ranges."""
+    if not ranges:
+        return df
+    dates = pd.to_datetime(df["date"])
+    hit = np.zeros(len(df), dtype=bool)
+    for start, end in ranges:
+        hit |= ((dates >= start) & (dates <= end)).to_numpy()
+    return df.loc[~hit].reset_index(drop=True)
+
+
 def assemble_price_panel(tickers: list[str], refresh: bool = False) -> pd.DataFrame:
     """Concatenate cached per-ticker files into data/processed/daily_ohlcv_v3.parquet.
 
@@ -598,23 +629,33 @@ def assemble_price_panel(tickers: list[str], refresh: bool = False) -> pd.DataFr
          member-day coverage from about 85% to about 99%.
 
     The `source` column records which one produced each row.
+
+    ``config/price_source_overrides.csv`` corrects yfinance where it serves
+    another company under the symbol: a ``minute_store`` ticker takes the
+    1-minute bars for its whole history, as any ticker Yahoo has dropped does;
+    a ``drop`` range is removed from the ticker's yfinance rows and left
+    absent, because filling it from the other source would splice two price
+    conventions inside one history.
     """
     if NEW_OHLCV_PARQUET.exists() and not refresh:
         return pd.read_parquet(NEW_OHLCV_PARQUET)
 
+    minute_only, drop_ranges = load_price_source_overrides()
     frames = []
-    n_yf = n_fh = 0
+    n_yf = n_fh = n_dropped = 0
     for t in tickers:
         df = None
         p = _ticker_cache_path(t)
-        if p.exists():
+        if p.exists() and t not in minute_only:
             candidate = pd.read_parquet(p)
             if not candidate.empty:
                 candidate = candidate.copy()
                 candidate["ticker"] = t
                 candidate["source"] = "yfinance"
-                df = candidate
-                n_yf += 1
+                kept = drop_yfinance_ranges(candidate, drop_ranges.get(t, []))
+                n_dropped += len(candidate) - len(kept)
+                df = kept if not kept.empty else None
+                n_yf += df is not None
 
         if df is None:                                  # Yahoo has nothing usable
             fp = _finnhub_cache_path(t)
@@ -643,7 +684,8 @@ def assemble_price_panel(tickers: list[str], refresh: bool = False) -> pd.DataFr
     ]
     panel["date"] = pd.to_datetime(panel["date"])
     panel = panel.sort_values(["ticker", "date"]).reset_index(drop=True)
-    print(f"  [assemble] {n_yf} tickers from yfinance, {n_fh} recovered from the 1-minute store")
+    print(f"  [assemble] {n_yf} tickers from yfinance, {n_fh} recovered from the 1-minute store; "
+          f"{n_dropped} yfinance rows dropped by {PRICE_SOURCE_OVERRIDES.name}")
 
     PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
     panel.to_parquet(NEW_OHLCV_PARQUET, index=False, compression="zstd")

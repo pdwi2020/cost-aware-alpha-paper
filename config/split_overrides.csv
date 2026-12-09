@@ -1,0 +1,6 @@
+ticker,date,factor,source
+RAI,2010-11-16,2.0,"8-K 2010-10-12, 2-for-1 issued 2010-11-15, record 2010-11-01: https://www.sec.gov/Archives/edgar/data/0001275283/000095012310093373/g24874exv99w2.htm"
+COG,2012-01-26,2.0,"8-K 2012-01-04, 2-for-1 distributed 2012-01-25, record 2012-01-17: https://www.sec.gov/Archives/edgar/data/858470/000119312512002307/d276992d8k.htm"
+NBL,2013-05-29,2.0,"8-K 2013-04-22, 2-for-1 payable 2013-05-28, split-adjusted trading 2013-05-29: https://www.sec.gov/Archives/edgar/data/72207/000007220713000021/nbl2013stocksplitpressrele.htm"
+CELG,2014-06-26,2.0,"8-K 2014-06-18, 2-for-1 distributed 2014-06-25, adjusted price on Nasdaq 2014-06-26: https://www.sec.gov/Archives/edgar/data/0000816284/000119312514241821/d744699d8k.htm"
+TMK,2014-07-02,1.5,"10-Q Q2 2014, 3-for-2 paid 2014-07-01, reflected at the open 2014-07-02: https://www.sec.gov/Archives/edgar/data/0000320335/000119312514302363/d729837d10q.htm"
