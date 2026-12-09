@@ -658,8 +658,8 @@ def main() -> dict:
         handle.write("\n")
 
     _print_summary(summary)
-    print(f"Saved -> {OUT_PARQUET.relative_to(ROOT)}")
-    print(f"Saved -> {OUT_JSON.relative_to(ROOT)}")
+    print(f"Saved -> {OUT_PARQUET}")
+    print(f"Saved -> {OUT_JSON}")
     return summary
 
 

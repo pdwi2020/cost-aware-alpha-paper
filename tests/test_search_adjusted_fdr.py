@@ -23,11 +23,10 @@ import pytest
 _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT))
 
+import src.fdr.run_search_adjusted_fdr as stage
 from src.fdr.bh_correction import benjamini_hochberg, bhy_procedure
 from src.fdr.run_search_adjusted_fdr import (
     FDR_RESULTS,
-    OUT_JSON,
-    OUT_PARQUET,
     SEARCH_LEDGER,
     build_extra_p_values,
     load_inputs,
@@ -272,15 +271,28 @@ def test_hlz_hurdle_matches_independent_filter(loaded, analysis):
 # 6. End-to-end: main() writes both output artifacts with the expected shape
 # ---------------------------------------------------------------------------
 
-def test_main_writes_expected_artifacts():
+def test_main_writes_expected_artifacts(tmp_path, monkeypatch):
     """Running main() (the script's real entry point) produces the parquet
-    and JSON outputs with the documented schema/keys."""
+    and JSON outputs with the documented schema/keys.
+
+    The outputs are redirected to tmp_path: the real files are results that
+    the pipeline owns, and a test run during a chain run must not rewrite them.
+    """
+    out_parquet = tmp_path / "fdr_search_adjusted.parquet"
+    out_json = tmp_path / "fdr_search_adjusted.json"
+    monkeypatch.setattr(stage, "OUT_PARQUET", out_parquet)
+    monkeypatch.setattr(stage, "OUT_JSON", out_json)
+    real = (stage.ROOT / "data" / "processed" / "fdr_search_adjusted.parquet",
+            stage.ROOT / "results" / "staging" / "fdr_search_adjusted.json")
+    before = [p.stat().st_mtime_ns if p.exists() else None for p in real]
+
     summary = main()
 
-    assert OUT_PARQUET.exists()
-    assert OUT_JSON.exists()
+    assert out_parquet.exists()
+    assert out_json.exists()
+    assert [p.stat().st_mtime_ns if p.exists() else None for p in real] == before
 
-    output = pd.read_parquet(OUT_PARQUET)
+    output = pd.read_parquet(out_parquet)
     expected_columns = {
         "track", "variant", "feature", "is_ledger_extra", "p_value",
         "t_stat", "t_boot", "bh_adj_p", "bh_rejected", "bhy_adj_p",
