@@ -62,10 +62,10 @@ def window_changes(old: pd.Series, new: pd.Series) -> dict:
     return out
 
 
-def old_screen_coverage(old_path: Path, years: range) -> dict:
-    """Share of member-days the annual screen kept, and its non-member share, per year."""
+def screen_coverage(path: Path, years: range) -> dict:
+    """Range over years of the member-day share a screen kept and of its non-member share."""
     gate = _gate()
-    panel = pd.read_parquet(old_path, columns=["s0_eligible"]).reset_index()
+    panel = pd.read_parquet(path, columns=["s0_eligible"]).reset_index()
     report = gate.universe_report(panel, pd.read_parquet(MEMBERSHIP, columns=["ticker", "date"]))
     r = report.loc[[y for y in years if y in report.index]]
     return {"coverage_min": float(r["coverage"].min()), "coverage_max": float(r["coverage"].max()),
@@ -83,7 +83,8 @@ def main() -> int:
         raise FileNotFoundError(f"{args.old} not found; mount X9 or pass --old")
 
     result = {"windows": window_changes(eligibility(args.old), eligibility(args.new)),
-              "annual_screen_is": old_screen_coverage(args.old, range(2013, 2022)),
+              "annual_screen_is": screen_coverage(args.old, range(2013, 2022)),
+              "daily_screen_is": screen_coverage(args.new, range(2013, 2022)),
               "old_panel": str(args.old), "new_panel": str(args.new)}
     OUT.write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
@@ -93,10 +94,12 @@ def main() -> int:
         for name, value in counts.items():
             manifest.record(f"universe.screen_fix.{window}.{name}", value, stage="universe", meta=meta)
     # Whole percentages for the prose ("kept 76-92% of member-days").
-    for name, value in result["annual_screen_is"].items():
-        if name != "years":
-            manifest.record(f"universe.screen_fix.annual_is.{name}_pct", int(round(100 * value)),
-                            stage="universe", meta={**meta, "years": result["annual_screen_is"]["years"]})
+    for screen in ("annual", "daily"):
+        stats = result[f"{screen}_screen_is"]
+        for name, value in stats.items():
+            if name != "years":
+                manifest.record(f"universe.screen_fix.{screen}_is.{name}_pct", int(round(100 * value)),
+                                stage="universe", meta={**meta, "years": stats["years"]})
     return 0
 
 
