@@ -74,7 +74,7 @@ def sanitise_key(key: str) -> str:
 
         "oos.trackB.net_sharpe"      -> "OosTrackbNetSharpe"  (lowercase b)
         "fdr.track_a.n_selected"     -> "FdrTrackANSelected"
-        "sensitivity.track_a.arv_0p5"-> "SensitivityTrackAArvZeroPFive"
+        "sensitivity.track_a.arv_0p5"-> "SensitivityTrackAArvZeropFive"
     """
     digit_words = {
         "0": "Zero", "1": "One", "2": "Two", "3": "Three", "4": "Four",
@@ -135,6 +135,9 @@ def format_value(value, key: str = "") -> str:
             return f"{value:.1f}"
 
         # DSR and PBO are probabilities, not Sharpe ratios ("dsr" contains "sr").
+        # ARV is a share of the cost grid; the prose prints it as a percentage.
+        if last.startswith("arv_"):
+            return f"{100 * value:.0f}"
         if last in ("dsr", "deployed_dsr", "pbo"):
             return "< 0.001" if 0 <= value < 0.001 else f"{value:.3f}"
 

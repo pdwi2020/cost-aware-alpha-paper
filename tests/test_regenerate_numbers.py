@@ -214,3 +214,10 @@ def test_cost_scenario_keys():
     assert format_value(0.5, "costs.spread.abdi_ranaldo.p25_bps") == "0.5"
     assert format_value(4.6859, "costs.calibrated.mean_cost_bps") == "4.69"
     assert format_value(-1.2784, "costs.calibrated.net_sharpe_ci95_lo") == "-1.278"
+
+
+def test_arv_prints_as_whole_percent_and_thresholds_stay_distinct():
+    assert format_value(0.21666666, "sensitivity.track_a.arv_0") == "22"
+    assert format_value(0.0, "sensitivity.track_a.arv_0p5") == "0"
+    names = {sanitise_key(f"sensitivity.track_a.arv_{t}") for t in ("0", "0p15", "0p3", "0p5", "0p75")}
+    assert len(names) == 5
