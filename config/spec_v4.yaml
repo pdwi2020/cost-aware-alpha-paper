@@ -294,7 +294,7 @@ changes_from_v3:
       build_features_all.py called screen0_eligibility with its default
       granularity ('annual'); build_features.py had been moved to daily membership
       but was not the builder of the chain's panel. Against daily membership the
-      annual screen kept 72-92% of member-days in 2010-2021, admitted 3-7% of
+      annual screen kept 72-91% of member-days in 2010-2021, admitted 3-7% of
       eligible rows that were not members, and admitted no name after 2025-12-31
       because no 2026 snapshot exists. The v3 forward touch ran on that panel, so
       its book closed out on 2026-01-02 and held nothing for the remaining 60
