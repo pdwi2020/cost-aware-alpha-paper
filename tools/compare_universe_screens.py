@@ -92,9 +92,10 @@ def main() -> int:
     for window, counts in result["windows"].items():
         for name, value in counts.items():
             manifest.record(f"universe.screen_fix.{window}.{name}", value, stage="universe", meta=meta)
+    # Whole percentages for the prose ("kept 76-92% of member-days").
     for name, value in result["annual_screen_is"].items():
         if name != "years":
-            manifest.record(f"universe.screen_fix.annual_is.{name}", round(value, 4),
+            manifest.record(f"universe.screen_fix.annual_is.{name}_pct", int(round(100 * value)),
                             stage="universe", meta={**meta, "years": result["annual_screen_is"]["years"]})
     return 0
 
