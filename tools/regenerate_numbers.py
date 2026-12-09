@@ -91,6 +91,11 @@ def _is_scalar(value) -> bool:
     return isinstance(value, (bool, int, float, str))
 
 
+# Last key segment of a quantity that is a count: n_days, nw_maxlags, family_size, ...
+COUNT_KEY = re.compile(r"^(n|num)_|(^|_)(n|maxlags|lags|count|days|tickers|cells|splits|"
+                       r"trials|folds|size|configs|features|names)$")
+
+
 def format_value(value, key: str = "") -> str:
     """Format one scalar for LaTeX, choosing precision from what it measures."""
     k = key.lower()
@@ -106,6 +111,11 @@ def format_value(value, key: str = "") -> str:
             return r"\textit{n/a}"
         if math.isinf(value):
             return r"$\infty$" if value > 0 else r"$-\infty$"
+
+        # Counts stored as floats (parquet columns, JSON round trips): print
+        # them as integers, not "167.0000" or "+4.000".
+        if value.is_integer() and COUNT_KEY.search(k.rsplit(".", 1)[-1]):
+            return format_value(int(value), key)
 
         # p-values: readers care about the threshold, not the digits.
         if re.search(r"(^|[._])p(value|_val)?($|[._])|pval|_p$", k):

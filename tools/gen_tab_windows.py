@@ -147,10 +147,10 @@ def capacity_table() -> None:
          invariant to AUM. The deployed size is \\$100M.}}
 \\label{{tab:capacity}}
 \\begin{{adjustbox}}{{max width=\\textwidth}}
-\\begin{{tabular}}{{lccccccccc}}
+\\begin{{tabular}}{{lcccccccc}}
 \\toprule
- & & \\multicolumn{{4}}{{c}}{{Base constants (bps/yr)}} & \\multicolumn{{3}}{{c}}{{Borrow on}} \\\\
-\\cmidrule(lr){{3}}\\cmidrule(lr){{4-6}}\\cmidrule(lr){{7-9}}
+ & & \\multicolumn{{4}}{{c}}{{Base constants}} & \\multicolumn{{3}}{{c}}{{Borrow on}} \\\\
+\\cmidrule(lr){{3-6}}\\cmidrule(lr){{7-9}}
 AUM & Gross SR & Net SR & Spread & Impact & Drag & Borrow & Drag & Net SR \\\\
 \\midrule
 {nl.join(rows)}

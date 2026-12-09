@@ -153,3 +153,24 @@ class TestCli:
         mpath.write_text("{}")
         out = tmp_path / "g.tex"
         assert main(["--manifest", str(mpath), "--out", str(out), "--strict"]) == 2
+
+
+class TestCountsStoredAsFloats:
+    """A day count read back from parquet is a float; it must print as a count."""
+
+    @pytest.mark.parametrize("key,value,expected", [
+        ("forward.track_a.n_days", 167.0, "167"),
+        ("window.x.track_a.net_sharpe_nw_maxlags", 4.0, "4"),
+        ("anatomy.ret_5d.track_a.family_size", 30.0, "30"),
+        ("pbo.n_splits", 12870.0, "12,870"),
+    ])
+    def test_integral_counts_print_as_integers(self, key, value, expected):
+        assert format_value(value, key) == expected
+
+    @pytest.mark.parametrize("key,value,expected", [
+        ("window.x.track_a.net_sharpe", 0.0, "+0.000"),        # a Sharpe of exactly 0
+        ("fdr.block_length", 21.0, "21.0000"),                  # not a count key
+        ("forward.track_a.n_days", 166.5, "166.5000"),          # not integral
+    ])
+    def test_everything_else_keeps_its_format(self, key, value, expected):
+        assert format_value(value, key) == expected
