@@ -24,6 +24,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -382,6 +383,73 @@ def record_window_net_annual() -> None:
     print(f"  window net annual %% recorded: {written} key(s)")
 
 
+def window_risk_metrics(net: pd.Series, turnover: pd.Series | None = None) -> dict:
+    """Drawdown, Calmar ratio, hit rate and trading days of one daily net P&L series.
+
+    The drawdown is on the compounded equity curve, measured from the running
+    peak with the starting capital as the first peak. The Calmar ratio is the
+    annualised mean net return over that drawdown. A flat day has a net return
+    of exactly zero (no position): the forward window holds no position from
+    January 2026, when no point-in-time membership snapshot exists, so the hit
+    rate is the share of positive days among the days with a position. A
+    trading day is a day with turnover.
+    """
+    v = net.to_numpy(dtype=float)
+    equity = np.cumprod(1.0 + v)
+    peak = np.maximum.accumulate(np.concatenate([[1.0], equity]))[1:]
+    max_dd = float(((peak - equity) / peak).max()) if len(v) else 0.0
+    ann = float(v.mean() * 252) if len(v) else 0.0
+    out = {
+        "max_dd_pct": max_dd * 100,
+        "calmar": ann / max_dd if max_dd > 0 else float("nan"),
+        "hit_rate": float((v > 0).sum() / (v != 0).sum()) if (v != 0).any() else float("nan"),
+        "n_flat_days": int((v == 0).sum()),
+    }
+    if turnover is not None:
+        out["n_trade_days"] = int((turnover.to_numpy(dtype=float) > 1e-12).sum())
+    return out
+
+
+def record_window_risk() -> None:
+    """Drawdown, Calmar, hit rate and trading days for the IS book and every window.
+
+    Referee 1 (point 5c) asked for these next to the Sharpe ratios. They come
+    from the same daily P&L files as the Sharpe and net-return keys, so the
+    columns describe the same series.
+    """
+    sources = {
+        "backtest.track_a.is_weekly": "dsr_deployed_is_returns.parquet",
+        "window.locked_oos_2025.track_a": "holdout_pnl_track_a.parquet",
+        "window.locked_oos_2025.track_b": "holdout_pnl_track_b.parquet",
+        "window.exploratory_2022_2024.track_a":
+            "holdout_pnl_exploratory_2022_2024_track_a.parquet",
+        "window.exploratory_2022_2024.track_b":
+            "holdout_pnl_exploratory_2022_2024_track_b.parquet",
+        "window.exploratory_forward_2025_08_2026_03.track_a":
+            "holdout_pnl_exploratory_forward_2025_08_2026_03_track_a.parquet",
+        "window.exploratory_forward_2025_08_2026_03.track_b":
+            "holdout_pnl_exploratory_forward_2025_08_2026_03_track_b.parquet",
+        "forward.track_a": "forward_pnl_track_a.parquet",
+    }
+    written = 0
+    for stem, fname in sources.items():
+        path = PROC / fname
+        if not path.exists():
+            print(f"  skip {stem}: {fname} not present")
+            continue
+        pnl = pd.read_parquet(path)
+        turnover = pnl["turnover"] if "turnover" in pnl.columns else None
+        track = "A" if "track_a" in stem else "B"
+        for name, value in window_risk_metrics(pnl["net_pnl"], turnover).items():
+            manifest.record(
+                f"{stem}.{name}", value if name.startswith("n_") else round(value, 4),
+                stage="window", track=track,
+                meta={"source": fname, "n_days": int(len(pnl))},
+            )
+            written += 1
+    print(f"  window drawdown/Calmar/hit-rate recorded: {written} key(s)")
+
+
 def main() -> int:
     print("=== recording walk-forward IC ===")
     record_walk_forward_ic()
@@ -392,6 +460,7 @@ def main() -> int:
     drop_superseded()
     record_forward_holdout()
     record_window_net_annual()
+    record_window_risk()
     print("=== recording baselines ===")
     record_baselines()
     print("=== recording synthesis ===")
