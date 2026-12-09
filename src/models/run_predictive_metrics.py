@@ -91,16 +91,24 @@ def classification_metrics(y: np.ndarray, score: np.ndarray, threshold: float) -
     }
 
 
-def score_frame(df: pd.DataFrame, model: str) -> dict:
-    """All metrics of one model on one block of predictions."""
+def score_frame(df: pd.DataFrame, model: str, kind: str | None = None) -> dict:
+    """All metrics of one prediction column on one block of predictions.
+
+    ``kind``: "regression" (a return forecast: every metric), "probability"
+    (classified at 0.5) or "score" (classified at 0); by default inferred from
+    the model name.
+    """
+    if kind is None:
+        kind = ("regression" if model in REGRESSORS
+                else "probability" if model == "logistic" else "score")
     y = df["y"].to_numpy(dtype=float)
     p = df[model].to_numpy(dtype=float)
     ok = np.isfinite(y) & np.isfinite(p)
     y, p = y[ok], p[ok]
     dates = df.index.get_level_values("date").to_numpy()[ok]
     out = {"daily_ic": daily_ic(p, y, dates), "n_obs": int(len(y))}
-    out.update(classification_metrics(y, p, 0.5 if model == "logistic" else 0.0))
-    if model in REGRESSORS:
+    out.update(classification_metrics(y, p, 0.5 if kind == "probability" else 0.0))
+    if kind == "regression":
         out.update(regression_metrics(y, p, dates))
     return out
 
