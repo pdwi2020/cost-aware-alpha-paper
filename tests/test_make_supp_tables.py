@@ -3,7 +3,7 @@
 import pandas as pd
 import pytest
 
-from src.diagnostics.make_supp_tables import MODELS, fdr_table, ic_matrix, pval
+from src.diagnostics.make_supp_tables import MODELS, fdr_selected_table, fdr_table, ic_matrix, pval
 
 SPEC = {"fdr": {"q": 0.10, "n_samples": 20000, "block_length_days": 21}}
 
@@ -45,6 +45,19 @@ def test_fdr_rejects_mismatched_feature_sets():
     fdr = fdr[~((fdr.track == "track_b") & (fdr.feature == "f_three"))]
     with pytest.raises(ValueError):
         fdr_table(fdr, SPEC)
+
+
+def test_fdr_selected_lists_only_bh_rejections_by_track():
+    tex = fdr_selected_table(_fdr(), SPEC)
+    a = tex[tex.index("Track~A"):tex.index("Track~B (raw)")]
+    b = tex[tex.index("Track~B (raw)"):]
+    assert "1 of 3" in a and "f\\_two" in a and "f\\_one" not in a
+    assert "1 of 3" in b and "f\\_one" in b and "f\\_two" not in b
+    two = next(line for line in a.splitlines() if line.startswith(r"\texttt{f\_two}"))
+    assert r"\checkmark" in two
+    one = next(line for line in b.splitlines() if line.startswith(r"\texttt{f\_one}"))
+    assert r"\checkmark" not in one
+    assert tex.count("{") == tex.count("}")
 
 
 def test_pval_format():

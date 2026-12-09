@@ -1,9 +1,10 @@
 """Supplementary appendix tables (standalone \\input-able snippets).
 
-Writes two files into paper/ (does not edit main.tex or supplementary.tex):
+Writes three files into paper/ (does not edit main.tex or supplementary.tex):
   paper/tab_fdr_full.tex   per-feature FDR results for every specified feature,
                            Track A and Track B side by side, ordered by the
                            Track A bootstrap p-value.
+  paper/tab_fdr_selected.tex  the BH rejections of each track, for the main text.
   paper/tab_ic_matrix.tex  per-fold out-of-sample IC of each model, both tracks.
 
 Every count, parameter and threshold in the captions is read from the results
@@ -105,6 +106,43 @@ def fdr_table(fdr: pd.DataFrame, spec: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def fdr_selected_table(fdr: pd.DataFrame, spec: dict) -> str:
+    """Main-text table: each track's BH rejections, ordered by bootstrap p."""
+    q = spec["fdr"]["q"]
+    m = fdr[fdr.track == "track_a"].feature.nunique()
+    caption = (
+        rf"Features rejected by BH at $q={q:.2f}$ out of the {m} specified "
+        r"features, by track and ordered by bootstrap $p$-value. "
+        r"$\overline{\mathrm{IC}}$ is the mean daily cross-sectional Spearman IC; "
+        r"$p$ is the two-sided recentred stationary-bootstrap $p$-value and "
+        r"$p_{\mathrm{BH}}$ the BH-adjusted one; BHY marks rejection by "
+        r"Benjamini--Yekutieli as well. The Supplementary Material reports "
+        r"every feature."
+    )
+    lines = [
+        HEADER,
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{" + caption + "}",
+        r"\label{tab:fdr_selected}",
+        r"\small",
+        r"\begin{tabular}{lrrrc}",
+        r"\toprule",
+        r"Feature & $\overline{\mathrm{IC}}$ & $p$ & $p_{\mathrm{BH}}$ & BHY \\",
+    ]
+    for track, label in (("track_a", "Track~A (idiosyncratic)"), ("track_b", "Track~B (raw)")):
+        sel = fdr[(fdr.track == track) & fdr.bh_rejected].sort_values("boot_p")
+        lines += [r"\midrule", rf"\multicolumn{{5}}{{l}}{{\emph{{{label}}}: {len(sel)} of {m}}} \\"]
+        if sel.empty:
+            lines.append(r"\multicolumn{5}{l}{none} \\")
+        for _, r in sel.iterrows():
+            mark = r"\checkmark" if bool(r["bhy_rejected"]) else ""
+            lines.append(" & ".join([tex_feat(r["feature"]), signed(r["ic_bar"], 4),
+                                     pval(r["boot_p"]), pval(r["bh_adj_p"]), mark]) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
     missing = [c for c in MODELS + ["fold", "track"] if c not in ic.columns]
     if missing:
@@ -151,6 +189,8 @@ def main() -> None:
     fdr = pd.read_parquet(DATA / "fdr_results.parquet")
     (PAPER / "tab_fdr_full.tex").write_text(fdr_table(fdr, spec))
     print(f"Wrote paper/tab_fdr_full.tex ({fdr.feature.nunique()} features)")
+    (PAPER / "tab_fdr_selected.tex").write_text(fdr_selected_table(fdr, spec))
+    print("Wrote paper/tab_fdr_selected.tex")
     from src.models.model_suite import ENSEMBLE_MIN_HISTORY, ENSEMBLE_SHRINKAGE
     ic = pd.read_parquet(DATA / "ic_by_fold.parquet")
     (PAPER / "tab_ic_matrix.tex").write_text(
