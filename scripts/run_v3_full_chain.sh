@@ -124,6 +124,11 @@ step tab_ta_fdr 300 python3 -u tools/gen_tab_ta_fdr.py
 step ta_fdr_power 3600 python3 -u src/backtest/run_ta_fdr_power.py
 # After TA-FDR: the case study also records the Screen 2 figures from it.
 step feature_anatomy 1800 python3 -u src/fdr/record_feature_anatomy.py
+# LORD++ over the IC and the TA-FDR p-values (supporting online-FDR check).
+step online_fdr 1800 python3 -u src/fdr/run_alpha_investing.py
+# Factor exposure and trailing-hedged net Sharpe of the single-feature books
+# (worked example; reads the anatomy case-study feature and the power books).
+step factor_hedge 1800 python3 -u src/backtest/run_factor_hedged_books.py
 step fdr_seed_stability 3600 python3 -u src/fdr/record_fdr_seed_stability.py
 # After the selection-path PBO (Stage B): the deflated Sharpe table and the
 # walk-forward variant of the PBO.
@@ -171,6 +176,8 @@ step tab_windows 300 python3 -u tools/gen_tab_windows.py
 step tab_universe_funnel 300 python3 -u tools/gen_tab_universe_funnel.py
 step tab_baselines 300 python3 -u tools/gen_tab_baselines.py
 step tab_rebal 300 python3 -u tools/gen_tab_rebal.py
+step tab_cost_calibrated 300 python3 -u tools/gen_tab_cost_calibrated.py
+step tab_r3 300 python3 -u tools/gen_tab_r3.py
 # Supplementary per-feature FDR table and per-fold IC matrix (read the FDR
 # results and the walk-forward IC file; both sat at June values outside the chain).
 step supp_tables 300 python3 -u src/diagnostics/make_supp_tables.py
