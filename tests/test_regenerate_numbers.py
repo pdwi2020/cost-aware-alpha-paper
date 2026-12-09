@@ -196,3 +196,11 @@ def test_power_days_years_and_class_labels():
     assert format_value(31.4, "power.required_years.sr050") == "31.4"
     assert format_value("practically_null",
                         "window.locked_oos_2025.track_a.classification") == "practically null"
+
+
+def test_bps_and_turnover_precision():
+    assert format_value(207.8969, "backtest.track_a.capacity.aum_100M.cost_drag_bps") == "208"
+    assert format_value(0.1361, "anatomy.ret_252d.track_a.screen2.cost_bps_per_day") == "0.14"
+    assert format_value(52.6629, "backtest.track_a.is_annual_turnover_weekly") == "52.7"
+    # a Sharpe key that merely mentions turnover elsewhere keeps the Sharpe rule
+    assert format_value(0.0683, "backtest.track_a.capacity.aum_100M.net_sharpe") == "+0.068"

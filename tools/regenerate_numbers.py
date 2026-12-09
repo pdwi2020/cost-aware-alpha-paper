@@ -146,6 +146,14 @@ def format_value(value, key: str = "") -> str:
         if any(t in k for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
             return f"{value:+.3f}"
 
+        # Costs in basis points: whole bps once they are large, else two decimals.
+        if "bps" in last:
+            return f"{value:.0f}" if abs(value) >= 10 else f"{value:.2f}"
+
+        # Turnover multiples (52.7x a year).
+        if "turnover" in last:
+            return f"{value:.1f}"
+
         # Percentages and coverage.
         if any(t in k for t in ("pct", "percent", "coverage", "rate")):
             return f"{value:.2f}"
