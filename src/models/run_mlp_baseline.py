@@ -23,7 +23,7 @@ from sklearn.neural_network import MLPRegressor
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from src.models.model_suite import ModelSuite, make_fold_dates, preprocess, ic  # noqa: E402
+from src.models.model_suite import ModelSuite, daily_ic, make_fold_dates, preprocess  # noqa: E402
 
 FEATURES_PATH = ROOT / "data" / "processed" / "features_all.parquet"
 CONFIG_PATH = ROOT / "configs" / "models.yaml"
@@ -76,6 +76,7 @@ def main():
             X_te_raw, y_te = X_te_raw[m_te], y_te_s[m_te].values.astype(np.float32)
 
             X_tr, X_te, _ = preprocess(X_tr_raw, X_te_raw)
+            dates_te = X_te_raw.index.get_level_values("date")
 
             if len(X_tr) > MAX_TRAIN_ROWS:
                 idx = rng.choice(len(X_tr), MAX_TRAIN_ROWS, replace=False)
@@ -85,7 +86,7 @@ def main():
 
             model = build_mlp(suite.seed).fit(X_fit, y_fit)
             pred = model.predict(X_te)
-            fold_ic = ic(pred, y_te)
+            fold_ic = daily_ic(pred, y_te, dates_te)
             records.append({"fold": fd["fold_id"], "track": track, "mlp": fold_ic})
             print(f"  {track}  fold {fd['fold_id']}: IC_mlp = {fold_ic:+.4f}", flush=True)
 

@@ -2,7 +2,9 @@
 
 Expanding window: warmup 2010-2012, step 1 year, 9 test folds (2013-2021).
 Runs Track A (idiosyncratic) and Track B (raw) targets separately.
-Saves fold-by-fold IC to data/processed/ic_by_fold.parquet.
+Saves fold-by-fold daily cross-sectional IC to data/processed/ic_by_fold.parquet,
+the out-of-sample predictions to wf_predictions_<track>.parquet and the ensemble
+weights (from earlier folds only) to ensemble_weights_by_fold.parquet.
 
 Run:
     cd ~/ML_Paper && python3 -u src/models/run_walk_forward.py
@@ -105,7 +107,7 @@ def main(with_intercept: bool = False):
     # ------------------------------------------------------------------
     # 3. Run both tracks
     # ------------------------------------------------------------------
-    all_results = []
+    all_results, all_weights = [], []
 
     tracks = [("track_b", "target_track_b"), ("track_a", "target_track_a")]
     if with_intercept:
@@ -134,6 +136,12 @@ def main(with_intercept: bool = False):
         ic_df.index.name = "fold"
         all_results.append(ic_df.reset_index())
 
+        # Out-of-sample predictions (target, six models, ensemble) for the
+        # predictive-metrics stage, and the ensemble weights each fold used.
+        tag = f"{track}_with_intercept" if with_intercept else track
+        suite.predictions_.to_parquet(proc(ROOT, f"wf_predictions_{tag}.parquet"))
+        all_weights.append(suite.ensemble_weights_.reset_index().assign(track=tag))
+
     # ------------------------------------------------------------------
     # 4. Save
     # ------------------------------------------------------------------
@@ -141,6 +149,8 @@ def main(with_intercept: bool = False):
     out_path = OUT_PATH.with_name("ic_by_fold_with_intercept.parquet") if with_intercept else OUT_PATH
     out.to_parquet(out_path, index=False)
     log(f"\nSaved → {out_path}  ({out_path.stat().st_size / 1e3:.0f} KB)")
+    w_path = out_path.with_name(out_path.name.replace("ic_by_fold", "ensemble_weights_by_fold"))
+    pd.concat(all_weights, ignore_index=True).to_parquet(w_path, index=False)
     if with_intercept:
         import src.manifest as manifest
         a = out[out["track"] == "track_a"]

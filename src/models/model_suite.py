@@ -101,6 +101,59 @@ def ic(y_pred: np.ndarray, y_true: np.ndarray) -> float:
     return val if np.isfinite(val) else np.nan
 
 
+def daily_ic(y_pred, y_true, dates, min_names: int = 10) -> float:
+    """The manuscript's IC: the mean over dates of the cross-sectional Spearman correlation.
+
+    ``ic`` above pools every row of a fold into one correlation, which mixes
+    time-series variation into a cross-sectional estimand; it is kept only as
+    the hyperparameter-selection score, so the fitted models are unchanged.
+    Dates with fewer than ``min_names`` finite pairs, or constant ranks, are skipped.
+    """
+    df = pd.DataFrame({"d": np.asarray(dates), "p": np.asarray(y_pred, dtype=float),
+                       "y": np.asarray(y_true, dtype=float)})
+    df = df[np.isfinite(df["p"]) & np.isfinite(df["y"])]
+    df = df[df.groupby("d")["p"].transform("size") >= min_names]
+    if df.empty:
+        return np.nan
+    by = df["d"]
+    rp = df.groupby("d")["p"].rank()
+    ry = df.groupby("d")["y"].rank()
+    rp = rp - rp.groupby(by).transform("mean")
+    ry = ry - ry.groupby(by).transform("mean")
+    num = (rp * ry).groupby(by).sum()
+    den = np.sqrt((rp ** 2).groupby(by).sum() * (ry ** 2).groupby(by).sum())
+    ics = (num / den.where(den > 0)).dropna()
+    return float(ics.mean()) if len(ics) else np.nan
+
+
+def per_date_zscore(pred: pd.Series, dates) -> pd.Series:
+    """Cross-sectional z-score of one model's predictions on each date (0 where constant)."""
+    g = pred.groupby(np.asarray(dates))
+    sd = g.transform("std", ddof=0)
+    return ((pred - g.transform("mean")) / sd.where(sd > 0)).fillna(0.0)
+
+
+ENSEMBLE_SHRINKAGE = 0.5      # src.models.ensemble: half IC-weighted, half equal
+ENSEMBLE_MIN_HISTORY = 2      # equal weights until two folds of history exist
+EMBARGO_DAYS = 5              # the target runs to t+5: a fold's last 5 ICs are not
+                              # observable when the next fold starts
+
+
+def ensemble_weights(prior_ics: list[dict], models: list[str]) -> dict:
+    """Ensemble weights for a fold from earlier folds' out-of-sample ICs only.
+
+    The rule of ``src.models.ensemble.expanding_weights``: equal weights until
+    ``ENSEMBLE_MIN_HISTORY`` folds exist, then positive mean past IC shrunk
+    halfway to equal weights.
+    """
+    from src.models.ensemble import _ic_to_weights
+
+    if len(prior_ics) < ENSEMBLE_MIN_HISTORY:
+        return {m: 1.0 / len(models) for m in models}
+    past = pd.DataFrame(prior_ics)[models].mean()
+    return _ic_to_weights(past, shrinkage=ENSEMBLE_SHRINKAGE).to_dict()
+
+
 # ---------------------------------------------------------------------------
 # Model suite
 # ---------------------------------------------------------------------------
@@ -130,7 +183,11 @@ class ModelSuite:
         y_test: pd.Series,
         fold_id: str,
     ) -> dict:
-        """Fit all 6 models on one fold. Returns {model_name: IC}."""
+        """Fit all 6 models on one fold. Returns {model_name: daily IC}.
+
+        The fold's out-of-sample predictions (and the target) are left in
+        ``self._last_preds``, indexed like the test rows.
+        """
         # Align: drop rows where target is NaN
         tr_mask = y_train.notna()
         te_mask = y_test.notna()
@@ -181,29 +238,20 @@ class ModelSuite:
             "lgbm":     self._best_lgbm(X_tv, y_tv, X_vl, y_vl, X_full, y_full),
         }
 
-        # Predict on test
+        # Predict on test; score with the daily cross-sectional IC
+        dates_te = X_te_raw.index.get_level_values("date")
         fold_ic = {}
-        preds = {}
+        preds = pd.DataFrame({"y": y_te}, index=X_te_raw.index)
         for name, model in models.items():
             if name == "logistic":
                 pred = model.predict_proba(X_te)[:, 1]
             else:
                 pred = model.predict(X_te)
-            fold_ic[name] = ic(pred, y_te)
-            preds[name]   = pred
-
-        # IC-weighted ensemble
-        valid_ics = {k: v for k, v in fold_ic.items() if not np.isnan(v)}
-        if valid_ics:
-            total = sum(abs(v) for v in valid_ics.values())
-            weights = {k: abs(v) / total for k, v in valid_ics.items()} if total > 0 else {k: 1 / len(valid_ics) for k in valid_ics}
-            ens_pred = sum(weights[k] * preds[k] for k in valid_ics)
-            fold_ic["ensemble"] = ic(ens_pred, y_te)
-        else:
-            fold_ic["ensemble"] = np.nan
+            fold_ic[name] = daily_ic(pred, y_te, dates_te)
+            preds[name] = pred.astype(np.float32)
 
         self._fitted[fold_id] = models
-        self._fold_ics[fold_id] = fold_ic
+        self._last_preds = preds
         return fold_ic
 
     def fit_all_folds(
@@ -217,8 +265,13 @@ class ModelSuite:
         """Walk-forward loop. Returns DataFrame: index=fold_id, columns=model names.
 
         With ``checkpoints`` (a ``src.checkpoint.Checkpoints``) each completed
-        fold's ICs are saved under ``<unit_prefix><fold_id>`` and a fold whose
-        checkpoint is current is not refitted. Folds are independent: the one
+        fold's ICs and test predictions are saved under ``<unit_prefix><fold_id>``
+        (and ``..._pred``) and a fold whose checkpoints are current is not refitted.
+
+        Each fold's ensemble IC uses weights from earlier folds' out-of-sample
+        ICs only (``ensemble_weights``); the out-of-sample predictions of every
+        fold are left in ``self.predictions_`` and the weights in
+        ``self.ensemble_weights_``. Folds are independent: the one
         random draw (grid subsample) is seeded from ``self.seed`` inside the
         fold, so a resumed run returns the same numbers as an uninterrupted one.
         Skipped folds do not populate ``self._fitted``.
@@ -227,69 +280,65 @@ class ModelSuite:
         s0_eligible is truthy are included in training and test sets, matching
         the cross-sectional estimand (Screen 0 eligible universe only).
         """
-        records = []
+        records, pred_frames, weight_rows, prior = [], [], [], []
         for fd in fold_dates:
             fid = fd["fold_id"]
-            cached = checkpoints.load_json(f"{unit_prefix}{fid}") if checkpoints else None
-            if cached is not None:
+            key = f"{unit_prefix}{fid}"
+            cached = checkpoints.load_json(key) if checkpoints else None
+            cached_pred = checkpoints.load_frame(f"{key}_pred") if checkpoints else None
+            if cached is not None and cached_pred is not None:
                 print(f"\n  Fold {fid}: checkpoint reused", flush=True)
-                self._fold_ics[fid] = cached
-                records.append({"fold": fid, **cached})
-                continue
-            print(f"\n  Fold {fid}  train={fd['train_start']}→{fd['train_end']}  "
-                  f"test={fd['test_start']}→{fd['test_end']}", flush=True)
+                fold_ic, preds = cached, cached_pred
+            else:
+                print(f"\n  Fold {fid}  train={fd['train_start']}→{fd['train_end']}  "
+                      f"test={fd['test_start']}→{fd['test_end']}", flush=True)
 
-            dates = features.index.get_level_values("date")
-            tr_mask = (dates >= pd.Timestamp(fd["train_start"])) & \
-                      (dates <= pd.Timestamp(fd["train_end"]))
-            te_mask = (dates >= pd.Timestamp(fd["test_start"])) & \
-                      (dates <= pd.Timestamp(fd["test_end"]))
+                dates = features.index.get_level_values("date")
+                tr_mask = (dates >= pd.Timestamp(fd["train_start"])) & \
+                          (dates <= pd.Timestamp(fd["train_end"]))
+                te_mask = (dates >= pd.Timestamp(fd["test_start"])) & \
+                          (dates <= pd.Timestamp(fd["test_end"]))
 
-            # Restrict to s0_eligible rows if the column is present.
-            if "s0_eligible" in features.columns:
-                elig = features["s0_eligible"].astype(bool)
-                tr_mask = tr_mask & elig
-                te_mask = te_mask & elig
+                # Restrict to s0_eligible rows if the column is present.
+                if "s0_eligible" in features.columns:
+                    elig = features["s0_eligible"].astype(bool)
+                    tr_mask = tr_mask & elig
+                    te_mask = te_mask & elig
 
-            X_tr = features[tr_mask]
-            y_tr = targets[tr_mask]
-            X_te = features[te_mask]
-            y_te = targets[te_mask]
+                t_fold = time.time()
+                print(f"    train: {tr_mask.sum():,} rows  test: {te_mask.sum():,} rows", flush=True)
+                fold_ic = self.fit_fold(features[tr_mask], targets[tr_mask],
+                                        features[te_mask], targets[te_mask], fid)
+                preds = self._last_preds
+                for name, val in fold_ic.items():
+                    print(f"    IC {name:<12s} = {val:+.4f}", flush=True)
+                print(f"    fold time: {time.time() - t_fold:.0f}s", flush=True)
+                if checkpoints:
+                    checkpoints.save_frame(f"{key}_pred", preds)
+                    checkpoints.save_json(key, fold_ic)
 
-            t_fold = time.time()
-            print(f"    train: {tr_mask.sum():,} rows  test: {te_mask.sum():,} rows", flush=True)
-            fold_ic = self.fit_fold(X_tr, y_tr, X_te, y_te, fid)
-            fold_elapsed = time.time() - t_fold
-            for name, val in fold_ic.items():
-                print(f"    IC {name:<12s} = {val:+.4f}", flush=True)
-            print(f"    fold time: {fold_elapsed:.0f}s", flush=True)
-            if checkpoints:
-                checkpoints.save_json(f"{unit_prefix}{fid}", fold_ic)
-            records.append({"fold": fid, **fold_ic})
+            # Ensemble: per-date z-scored predictions (the logistic model outputs
+            # probabilities, the others returns), weighted by EARLIER folds' ICs.
+            models = list(fold_ic)
+            w = ensemble_weights(prior, models)
+            pdates = preds.index.get_level_values("date")
+            ens = sum(w[m] * per_date_zscore(preds[m].astype(float), pdates) for m in models)
+            rec = {**fold_ic, "ensemble": daily_ic(ens, preds["y"], pdates)}
+            print(f"    IC {'ensemble':<12s} = {rec['ensemble']:+.4f}  (weights from "
+                  f"{len(prior)} earlier fold(s))", flush=True)
+            # The weights for the next fold may use this fold's IC only up to the
+            # last date whose 5-day target is complete when the next fold starts.
+            keep = pdates < np.sort(pdates.unique())[-EMBARGO_DAYS]
+            prior.append({m: daily_ic(preds.loc[keep, m], preds.loc[keep, "y"], pdates[keep])
+                          for m in models})
+            self._fold_ics[fid] = rec
+            records.append({"fold": fid, **rec})
+            weight_rows.append({"fold": fid, **w})
+            pred_frames.append(preds.assign(ensemble=ens.astype(np.float32), fold=fid))
 
+        self.predictions_ = pd.concat(pred_frames) if pred_frames else None
+        self.ensemble_weights_ = pd.DataFrame(weight_rows).set_index("fold") if weight_rows else None
         return pd.DataFrame(records).set_index("fold")
-
-    def ensemble_predict(self, X: pd.DataFrame, fold_id: str = None) -> np.ndarray:
-        """IC-weighted ensemble prediction using the last fitted fold."""
-        if fold_id is None:
-            fold_id = sorted(self._fitted)[-1]
-        models = self._fitted[fold_id]
-        fold_ic = self._fold_ics[fold_id]
-
-        _, X_np, _ = _dummy_preprocess(X, self._feature_cols)
-
-        valid = {k: v for k, v in fold_ic.items()
-                 if k in models and not np.isnan(v)}
-        total = sum(abs(v) for v in valid.values())
-        if total == 0:
-            return np.zeros(len(X))
-
-        pred = np.zeros(len(X), dtype=np.float64)
-        for k, v in valid.items():
-            m = models[k]
-            p = m.predict_proba(X_np)[:, 1] if k == "logistic" else m.predict(X_np)
-            pred += (abs(v) / total) * p
-        return pred
 
     # ------------------------------------------------------------------
     # Private fitters
@@ -445,12 +494,3 @@ def make_fold_dates(
             "test_end":   f"{test_year}-12-31",
         })
     return folds
-
-
-def _dummy_preprocess(X: pd.DataFrame, feature_cols: list):
-    """Light preprocessing for inference-only (no val split)."""
-    # Restrict to the pre-registered columns that are both available in X
-    # and were recorded during training (feature_cols).
-    all_cols = [c for c in feature_cols if c in X.columns]
-    arr = X[all_cols].fillna(0).values.astype(np.float32)
-    return arr, arr, all_cols

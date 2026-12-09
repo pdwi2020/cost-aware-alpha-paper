@@ -340,6 +340,30 @@ changes_from_v3:
       run_forward_holdout.py scores the v3 pre-commitment and passes
       standardise=False, the v3 rule. The v3 result is not re-run.
     code: "src/features/xs_standardise.py; src/backtest/generate_signals.py (feature_signal_wide, generate_composite_signal); src/backtest/books.py; src/models/model_suite.py"
+  model_evaluation:
+    what: >
+      Model quality is the mean over test dates of the daily cross-sectional
+      Spearman IC (model_suite.daily_ic), for the six models, the ensemble and
+      the MLP baseline. The ensemble combines per-date z-scored predictions with
+      weights from EARLIER folds' out-of-sample ICs only (equal weights for the
+      first two folds, then positive mean past IC shrunk halfway to equal, the
+      rule of src/models/ensemble.py), each past fold's IC computed without its
+      last 5 dates (the target horizon). Out-of-sample predictions are saved
+      (wf_predictions_<track>.parquet).
+    why: >
+      The manuscript defines model IC as the daily cross-sectional Spearman
+      correlation, but the code pooled every row of a test year into one
+      correlation, which also credits common time-series variation. And the
+      reported ensemble weighted each model by its |IC| on the very fold it was
+      scored on: a look-ahead in a reported number. The logistic model's
+      probabilities were also summed with return forecasts on a different
+      scale. ensemble_predict(), unused and carrying the same look-ahead, is
+      removed.
+    unchanged: >
+      Model fitting, hyperparameter selection (pooled IC on the validation
+      split, as before), SHAP and everything built from features. Only the
+      reported model ICs, the ensemble and the model-level PBO change.
+    code: "src/models/model_suite.py (daily_ic, ensemble_weights, fit_all_folds); src/models/run_walk_forward.py; src/models/run_mlp_baseline.py"
   fdr_pins: >
     config/expected_fdr_counts.json now pins the v4 counts (taken from a
     standalone run_fdr.py on the rebuilt panel). The v3 counts (Track A 14/13,
