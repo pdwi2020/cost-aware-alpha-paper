@@ -80,3 +80,39 @@ def test_ic_matrix_caption_and_means():
 def test_ic_matrix_requires_every_model_column():
     with pytest.raises(KeyError):
         ic_matrix(pd.DataFrame({"track": ["track_a"], "fold": [2013]}), 2, 0.5)
+
+
+def _ic_folds():
+    from src.diagnostics.make_supp_tables import SUMMARY_ROWS
+    models = [m for m, _ in SUMMARY_ROWS if m != "mlp"]
+    rows, mlp = [], []
+    for track, shift in (("track_a", 0.0), ("track_b", -0.01)):
+        for fold, base in ((2013, 0.01), (2014, 0.02), (2015, 0.03)):
+            rows.append({"track": track, "fold": fold,
+                         **{m: base + shift + 0.001 * i for i, m in enumerate(models)}})
+            mlp.append({"track": track, "fold": fold, "mlp": base + shift - 0.02})
+    return pd.DataFrame(rows), pd.DataFrame(mlp)
+
+
+def test_ic_summary_bolds_best_regression_model_and_reports_fold_t():
+    from src.diagnostics.make_supp_tables import ic_summary_table
+    ic, mlp = _ic_folds()
+    tex = ic_summary_table(ic, mlp)
+    # lgbm has the largest offset among regression models; ensemble is larger
+    # still but is not a candidate, and neither is the logistic classifier.
+    lgbm = next(line for line in tex.splitlines() if line.startswith("LightGBM"))
+    assert lgbm.count(r"\mathbf") == 2
+    ens = next(line for line in tex.splitlines() if line.startswith("Ensemble"))
+    assert r"\mathbf" not in ens
+    # Track A ridge: mean 0.020, sd 0.010, t = 0.020 / (0.010 / sqrt 3) = 3.46.
+    ridge = next(line for line in tex.splitlines() if line.startswith("Ridge"))
+    assert "$+0.020 \\pm 0.010$ & $+3.46$" in ridge
+    assert "below every linear and tree model on both tracks" in tex
+    assert "3 walk-forward test folds (2013--2015)" in tex
+
+
+def test_ic_summary_rejects_mismatched_folds():
+    from src.diagnostics.make_supp_tables import ic_summary_table
+    ic, mlp = _ic_folds()
+    with pytest.raises(ValueError):
+        ic_summary_table(ic, mlp[mlp.fold != 2015])

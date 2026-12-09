@@ -134,6 +134,13 @@ Feature & $\\bar r^{{\\mathrm{{net}}}}$ (bps/day) & $p^{{\\mathrm{{net}}}}$ & $p
 \\providecommand{{\\TaFdrMinPblindB}}{{{b['p_gross'].min():.3f}}}
 \\renewcommand{{\\TaFdrMinPblindB}}{{{b['p_gross'].min():.3f}}}
 """
+    # Rejection counts, so the funnel and the prose quote the run, not a typed 0.
+    for track, tag in (("track_a", "A"), ("track_b", "B")):
+        for key, name in (("n_bh_net", "NetBh"), ("n_bhy_net", "NetBhy"),
+                          ("n_bh_gross", "GrossBh"), ("n_bh_stud", "StudBh")):
+            value = int(summary["tracks"][track][key])
+            macros += (f"\\providecommand{{\\TaFdr{name}{tag}}}{{{value}}}\n"
+                       f"\\renewcommand{{\\TaFdr{name}{tag}}}{{{value}}}\n")
     OUT_MACROS.write_text(macros)
 
     print(f"wrote {OUT_TEX}")

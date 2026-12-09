@@ -38,6 +38,8 @@ MLP_IC_BY_FOLD = PROC / "mlp_ic_by_fold.parquet"
 BASELINES = PROC / "baselines_metrics.parquet"
 BACKTEST_BASE = PROC / "backtest_base.parquet"
 SENSITIVITY_3D = PROC / "sensitivity_3d.parquet"
+FDR_PLACEBO = PROC / "fdr_placebo.parquet"
+FDR_EMBARGO = PROC / "fdr_embargo_comparison.parquet"
 
 # The cost setting the manuscript calls "base". The rebalancing-frequency table
 # is reported at these costs, so the grid row that backs it has to be pinned to
@@ -522,7 +524,40 @@ def record_power_arithmetic() -> None:
         f"SR* {s}: {required_days(s):,.0f} days" for s in POWER_SR_GRID))
 
 
+def fdr_robustness_counts(placebo: pd.DataFrame, embargo: pd.DataFrame) -> dict[str, int]:
+    """Counts behind the placebo and embargo checks, keyed for the manifest.
+
+    The placebo run adds K pure-noise features to the m real ones and reruns BH
+    over all m + K, so its real-feature count can fall below the primary run's:
+    the larger family raises the BH bar. Both counts are reported.
+    """
+    out = {}
+    for track, g in placebo.groupby("track"):
+        noise = g["is_placebo"].astype(bool)
+        rejected = g["rejected"].astype(bool)
+        out[f"fdr.{track}.placebo.n_placebo"] = int(noise.sum())
+        out[f"fdr.{track}.placebo.n_placebo_rejected"] = int((noise & rejected).sum())
+        out[f"fdr.{track}.placebo.n_real_rejected"] = int((~noise & rejected).sum())
+    for _, r in embargo.iterrows():
+        for col in ("baseline_n", "embargoed_n", "stable_n", "gained_n", "lost_n"):
+            out[f"fdr.{r['track']}.embargo.{col}"] = int(r[col])
+    return out
+
+
+def record_fdr_robustness() -> None:
+    """Placebo and embargo checks of the FDR stage (placebo_v3, embargo_v3)."""
+    for path in (FDR_PLACEBO, FDR_EMBARGO):
+        if not path.exists():
+            raise FileNotFoundError(f"{path} missing; run the FDR robustness stages")
+    counts = fdr_robustness_counts(pd.read_parquet(FDR_PLACEBO), pd.read_parquet(FDR_EMBARGO))
+    for key, value in counts.items():
+        manifest.record(key, value, stage="fdr_robustness", track=key.split(".")[1][-1].upper())
+    print("  fdr robustness: " + ", ".join(f"{k.split('.', 1)[1]}={v}" for k, v in counts.items()))
+
+
 def main() -> int:
+    print("=== recording FDR robustness checks ===")
+    record_fdr_robustness()
     print("=== recording walk-forward IC ===")
     record_walk_forward_ic()
     record_mlp_ic()

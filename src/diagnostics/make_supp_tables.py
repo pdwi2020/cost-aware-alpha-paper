@@ -5,6 +5,7 @@ Writes three files into paper/ (does not edit main.tex or supplementary.tex):
                            Track A and Track B side by side, ordered by the
                            Track A bootstrap p-value.
   paper/tab_fdr_selected.tex  the BH rejections of each track, for the main text.
+  paper/tab_ic_summary.tex     each model's mean walk-forward IC, for the main text.
   paper/tab_ic_matrix.tex  per-fold out-of-sample IC of each model, both tracks.
 
 Every count, parameter and threshold in the captions is read from the results
@@ -143,6 +144,80 @@ def fdr_selected_table(fdr: pd.DataFrame, spec: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+SUMMARY_ROWS = [("ridge", "Ridge"), ("lasso", "Lasso"), ("logistic", r"Logistic$^\dagger$"),
+                ("rf", "RF"), ("xgb", "XGBoost"), ("lgbm", "LightGBM"),
+                ("mlp", r"MLP$^\ddagger$"), ("ensemble", "Ensemble")]
+# Models trained on the continuous target; the logistic sign classifier and the
+# ensemble are not candidates for "best regression model".
+REGRESSION = ["ridge", "lasso", "rf", "xgb", "lgbm", "mlp"]
+
+
+def ic_summary_table(ic: pd.DataFrame, mlp: pd.DataFrame) -> str:
+    """Mean, fold-to-fold SD and fold t-statistic of each model's IC, both tracks."""
+    col = "mlp" if "mlp" in mlp.columns else "ic"
+    folds = sorted(ic["fold"].astype(int).unique())
+    if sorted(mlp["fold"].astype(int).unique()) != folds:
+        raise ValueError("MLP and model-suite ICs cover different folds")
+    stats = {}
+    for track in ("track_a", "track_b"):
+        sub = ic[ic.track == track].set_index("fold").sort_index()
+        sub = sub.assign(mlp=mlp[mlp.track == track].set_index("fold")[col])
+        for m, _ in SUMMARY_ROWS:
+            x = sub[m].astype(float)
+            sd = x.std(ddof=1)
+            stats[(track, m)] = (x.mean(), sd, x.mean() / (sd / len(x) ** 0.5))
+    best = {t: max(REGRESSION, key=lambda m: stats[(t, m)][0]) for t in ("track_a", "track_b")}
+    lin_tree = [m for m in REGRESSION if m != "mlp"]
+    below = [t for t in ("track_a", "track_b")
+             if stats[(t, "mlp")][0] < min(stats[(t, m)][0] for m in lin_tree)]
+    if len(below) == 2:
+        mlp_note = "its IC is below every linear and tree model on both tracks"
+    elif below:
+        mlp_note = ("its IC is below every linear and tree model on Track~"
+                    + below[0][-1].upper() + " only")
+    else:
+        mlp_note = "its IC is not below every linear and tree model on either track"
+    n = len(folds)
+    caption = (
+        rf"Daily cross-sectional Spearman IC of each model over the {n} walk-forward "
+        rf"test folds ({folds[0]}--{folds[-1]}): the mean, the fold-to-fold standard "
+        rf"deviation, and the fold $t$-statistic $\bar{{\mathrm{{IC}}}}/(s/\sqrt{{{n}}})$. "
+        r"The best regression-objective model of each track is in bold. "
+        r"$^\dagger$The logistic model is a sign classifier, trained on "
+        r"$\mathbf{1}\{y>0\}$ and scored by ranking $\hat{\Prob}(y>0)$; its IC is "
+        r"not directly comparable. $^\ddagger$The MLP (two hidden layers of 64 and 32 "
+        rf"ReLU units) is a nonlinearity check; {mlp_note}. The Supplementary Material "
+        r"reports every fold."
+    )
+
+    def cell(track, m):
+        mean, sd, t = stats[(track, m)]
+        body = f"{mean:+.3f} \\pm {sd:.3f}"
+        body = rf"\mathbf{{{body}}}" if m == best[track] else body
+        return f"${body}$ & ${t:+.2f}$"
+
+    lines = [
+        HEADER,
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{" + caption + "}",
+        r"\label{tab:ic_summary}",
+        r"\small",
+        r"\begin{tabular}{lcrcr}",
+        r"\toprule",
+        r" & \multicolumn{2}{c}{Track~A} & \multicolumn{2}{c}{Track~B} \\",
+        r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}",
+        r"Model & Mean $\pm$ SD & $t$ & Mean $\pm$ SD & $t$ \\",
+        r"\midrule",
+    ]
+    for m, label in SUMMARY_ROWS:
+        if m == "ensemble":
+            lines.append(r"\midrule")
+        lines.append(f"{label} & {cell('track_a', m)} & {cell('track_b', m)} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
     missing = [c for c in MODELS + ["fold", "track"] if c not in ic.columns]
     if missing:
@@ -196,6 +271,9 @@ def main() -> None:
     (PAPER / "tab_ic_matrix.tex").write_text(
         ic_matrix(ic, ENSEMBLE_MIN_HISTORY, ENSEMBLE_SHRINKAGE))
     print(f"Wrote paper/tab_ic_matrix.tex ({ic.fold.nunique()} folds x {len(MODELS)} models x 2 tracks)")
+    mlp = pd.read_parquet(DATA / "mlp_ic_by_fold.parquet")
+    (PAPER / "tab_ic_summary.tex").write_text(ic_summary_table(ic, mlp))
+    print("Wrote paper/tab_ic_summary.tex")
 
 
 if __name__ == "__main__":
