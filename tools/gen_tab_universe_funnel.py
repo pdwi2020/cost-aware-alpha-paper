@@ -68,10 +68,12 @@ def main() -> None:
          are (ticker, date) cells. In the 2013--2021 window the union price panel
          holds {nm:,} non-member stock-days, so it overstates the point-in-time
          panel by {ov:.1f}\\% (non-members divided by members) and {share:.1f}\\% of its
-         cells are non-members ($0.392/1.392$); {partial} of the constituents are
+         cells are non-members (${ov / 100:.3f}/{1 + ov / 100:.3f}$); {partial} of the constituents are
          members for only part of the window. On the whole feature panel the
          same two quantities are {ov_full:.1f}\\% and {share_full:.1f}\\%.}}
 \\label{{tab:universe_funnel}}
+\\small
+\\begin{{adjustbox}}{{max width=\\textwidth}}
 \\begin{{tabular}}{{lrr}}
 \\toprule
 Stage & Tickers & Stock-days \\\\
@@ -79,6 +81,7 @@ Stage & Tickers & Stock-days \\\\
 {body}
 \\bottomrule
 \\end{{tabular}}
+\\end{{adjustbox}}
 \\end{{table}}
 """.replace("{nm:,}", f"{nm:,}"))
     print(f"wrote {OUT}")
