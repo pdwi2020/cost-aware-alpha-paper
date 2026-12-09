@@ -409,8 +409,13 @@ def compute_bootstrap_pvalues(
     B: int,
     block_length: int,
     rng: np.random.Generator,
+    idx_matrix: np.ndarray | None = None,
 ) -> pd.DataFrame:
     """Joint stationary-block-bootstrap null for TA-FDR v3, decoupled from I/O.
+
+    ``idx_matrix`` (B, T), if given, replaces the drawn resample indices (``rng``
+    is then unused); the power study passes its own draws so that its fast
+    p-values can be checked against this function on identical resamples.
 
     For each feature f with daily gross P&L g_f (T,) and daily total cost c_f
     (T,):
@@ -478,9 +483,12 @@ def compute_bootstrap_pvalues(
                 f"total_cost[{feat!r}] length {len(total_cost[feat])} != T={T}"
             )
 
-    idx_matrix = np.empty((B, T), dtype=np.intp)
-    for b in range(B):
-        idx_matrix[b] = _draw_stationary_block_bootstrap_indices(T, block_length, rng)
+    if idx_matrix is None:
+        idx_matrix = np.empty((B, T), dtype=np.intp)
+        for b in range(B):
+            idx_matrix[b] = _draw_stationary_block_bootstrap_indices(T, block_length, rng)
+    elif idx_matrix.shape != (B, T):
+        raise ValueError(f"idx_matrix shape {idx_matrix.shape} != (B, T) = {(B, T)}")
 
     rows = {}
     for feat in features:
