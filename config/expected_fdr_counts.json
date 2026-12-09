@@ -52,6 +52,23 @@
     "      across seeds, see fdr.track_a.seed_stability.*); track_b BH 1 (same),",
     "      BHY 0 -> 1 (vwap_dev, previously blocked by the p floor). Calm-regime",
     "      track_a BH 4 -> 5 (vol_21d).",
+    "Updated 2026-12-09, Screen 0 on daily point-in-time membership.",
+    "  (7) build_features_all.py defaulted to the annual holdings snapshots",
+    "      (datasets/sp500_holdings/{YEAR}.csv), so Screen 0 kept 72-91% of",
+    "      member-days a year and admitted 3-7% non-members, against the daily",
+    "      membership that the paper and both specs describe. It now uses",
+    "      datasets/sp500_daily_pit/membership_daily.parquet, gated by",
+    "      scripts/check_panel_universe.py. IS eligible stock-days 969,487 ->",
+    "      1,091,557 (+172,936 / -50,866). The tripwire fired on track_a BH",
+    "      5 -> 7, which is the intended behaviour: the change is real.",
+    "      Full chain, seed 42, B = 20,000 (results/staging/search_adjusted.log):",
+    "      track_a BH 7 = the old 5 plus roll_spread (p 0.033 -> 0.0030) and",
+    "      beta_x_vix (0.045 -> 0.018); BHY 3 -> 5 {vol_21d, ret_5d, vwap_dev,",
+    "      roll_spread, corr_XLE} (corr_XLE p 0.0038 against a rank-5 cutoff of",
+    "      0.0042). track_b BH 1 -> 4: vwap_dev plus corr_XLV, corr_XLK and",
+    "      corr_QQQ; BHY 1 -> 0 (vwap_dev p 0.0006 -> 0.0026, above the rank-1",
+    "      cutoff 0.00083). Cross-feature IC correlation old vs new: 0.94 (A),",
+    "      0.96 (B).",
     "Everything before this entry describes the v3 panel and is history.",
     "Source: results/staging/fdr_v3.log (2026-09-16), estimand = daily",
     "cross-sectional Spearman IC over Screen 0 eligible names, null = stationary",
@@ -60,11 +77,11 @@
     "5-day purged embargo leaves both selected sets unchanged (14 and 1)."
   ],
   "track_a": {
-    "bh_rejected": 5,
-    "bhy_rejected": 3
+    "bh_rejected": 7,
+    "bhy_rejected": 5
   },
   "track_b": {
-    "bh_rejected": 1,
-    "bhy_rejected": 1
+    "bh_rejected": 4,
+    "bhy_rejected": 0
   }
 }
