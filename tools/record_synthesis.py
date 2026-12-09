@@ -490,6 +490,29 @@ def record_forward_positioned() -> None:
           f"net {m['net_sharpe']:+.4f}, MDS {m['min_detectable_sharpe']:.2f}")
 
 
+POWER_SR_GRID = (1.0, 0.75, 0.5, 0.3)
+
+
+def record_power_arithmetic() -> None:
+    """Trading days (and years) a window needs to detect SR* at 80% power, 5% size.
+
+    The paper's power paragraph quotes these; they come from the same function
+    as the MDS column of the inference table, not from rounded z-values.
+    """
+    from src.backtest.oos_inference import ANN, required_days
+
+    for sr_star in POWER_SR_GRID:
+        tag = f"sr{round(100 * sr_star):03d}"
+        days = required_days(sr_star)
+        meta = {"sr_star": sr_star, "alpha": 0.05, "power": 0.80}
+        manifest.record(f"power.required_days.{tag}", int(round(days)),
+                        stage="synthesis", meta=meta)
+        manifest.record(f"power.required_years.{tag}", round(days / ANN, 2),
+                        stage="synthesis", meta=meta)
+    print("  power arithmetic: " + ", ".join(
+        f"SR* {s}: {required_days(s):,.0f} days" for s in POWER_SR_GRID))
+
+
 def main() -> int:
     print("=== recording walk-forward IC ===")
     record_walk_forward_ic()
@@ -502,6 +525,7 @@ def main() -> int:
     record_window_net_annual()
     record_window_risk()
     record_forward_positioned()
+    record_power_arithmetic()
     print("=== recording baselines ===")
     record_baselines()
     print("=== recording synthesis ===")

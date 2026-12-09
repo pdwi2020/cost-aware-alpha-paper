@@ -188,3 +188,11 @@ def test_dsr_and_pbo_are_unsigned_probabilities():
     # the expected maximum Sharpe keeps its sign; its standard error does not
     assert format_value(0.77075, "dsr_table.track_a.n54.e_max_sr_ann") == "+0.771"
     assert format_value(0.33429, "dsr_table.track_a.n54.se_sr_ann") == "0.334"
+
+
+def test_power_days_years_and_class_labels():
+    assert format_value(7911.67, "window.locked_oos_2025.track_a.days_required_sr05") == "7912"
+    assert format_value(21977, "power.required_days.sr030") == "21,977"
+    assert format_value(31.4, "power.required_years.sr050") == "31.4"
+    assert format_value("practically_null",
+                        "window.locked_oos_2025.track_a.classification") == "practically null"

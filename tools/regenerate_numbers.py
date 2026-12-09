@@ -127,8 +127,14 @@ def format_value(value, key: str = "") -> str:
         if "min_detectable" in k:
             return f"{value:.2f}"
 
-        # DSR and PBO are probabilities, not Sharpe ratios ("dsr" contains "sr").
+        # Days needed for a power target are a count; years of them, one decimal.
         last = k.rsplit(".", 1)[-1]
+        if "days_required" in k or "required_days" in k:
+            return format_value(int(round(value)), key)
+        if "years" in k:
+            return f"{value:.1f}"
+
+        # DSR and PBO are probabilities, not Sharpe ratios ("dsr" contains "sr").
         if last in ("dsr", "deployed_dsr", "pbo"):
             return "< 0.001" if 0 <= value < 0.001 else f"{value:.3f}"
 
@@ -149,6 +155,9 @@ def format_value(value, key: str = "") -> str:
         return f"{value:.{DEFAULT_PRECISION}e}"
 
     s = str(value)
+    # Classification labels are read as words in prose ("practically null").
+    if k.endswith("classification"):
+        s = s.replace("_", " ")
     for char, replacement in LATEX_ESCAPES:
         s = s.replace(char, replacement)
     return s
