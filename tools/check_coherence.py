@@ -190,23 +190,9 @@ HEADLINE_ASSERTIONS = [
      r"TA-FDR rejections\s*\(Track~A\).*?(\d+)\s*/\s*(\d+)"),
     ("TA-FDR rejections (Track B)", "tafdr.track_b.n_selected_bh", None,
      r"TA-FDR rejections\s*\(Track~B\).*?(\d+)\s*/\s*(\d+)"),
-    # Regime rows of tab:regime_fdr. These went to print computed over an empty
-    # calm sub-sample, because nothing tied the table to an authoritative
-    # source. Each row is now pinned to the manifest. The regex reads the
-    # "<n features> & <BH-rejected>" pair from the row, so group 1 is the
-    # DENOMINATOR and group 2 the rejection count; hence the swapped order.
-    ("Regime BH (Track A, calm)", "fdr.track_a.regime.calm.n_selected_bh", None,
-     r"Track~A\s*&\s*Calm\s*\(VIX\$\\leq\s*20\$\)\s*&\s*(\d+)\s*&\s*(\d+)",
-     "swapped"),
-    ("Regime BH (Track A, stressed)", "fdr.track_a.regime.stressed.n_selected_bh", None,
-     r"Track~A\s*&\s*Stressed\(VIX\$>\s*20\$\)\s*&\s*(\d+)\s*&\s*(\d+)",
-     "swapped"),
-    ("Regime BH (Track B, calm)", "fdr.track_b.regime.calm.n_selected_bh", None,
-     r"Track~B\s*&\s*Calm\s*\(VIX\$\\leq\s*20\$\)\s*&\s*(\d+)\s*&\s*(\d+)",
-     "swapped"),
-    ("Regime BH (Track B, stressed)", "fdr.track_b.regime.stressed.n_selected_bh", None,
-     r"Track~B\s*&\s*Stressed\(VIX\$>\s*20\$\)\s*&\s*(\d+)\s*&\s*(\d+)",
-     "swapped"),
+    # The regime rows of tab:regime_fdr were pinned here by regex. They now
+    # print the generated macros (\FdrTrackARegimeCalmNSelectedBh, ...), which
+    # hold the manifest value by construction, so the anchors are gone.
 ]
 
 
@@ -217,82 +203,11 @@ HEADLINE_ASSERTIONS = [
 # The manuscript value is compared to the manifest value rounded to the same
 # number of decimals, so "-0.196" matches -0.19625805.
 SCALAR_ASSERTIONS = [
-    ("IS net Sharpe (weekly, deployed)",
-     "backtest.track_a.is_net_sharpe_weekly", None,
-     r"IS net Sharpe is~\$\+([0-9.]+)\$", 3),
-    ("IS gross Sharpe (weekly)",
-     "backtest.track_a.is_gross_sharpe_weekly", None,
-     r"IS net Sharpe is~\$\+[0-9.]+\$ \(gross~\$\+([0-9.]+)\$\)", 3),
-    ("Exploratory 2022-2024 net Sharpe",
-     "window.exploratory_2022_2024.track_a.net_sharpe", None,
-     r"exploratory 2022--2024 window returns a net Sharpe of~\$\\mathbf\{(-[0-9.]+)\}\$", 3),
-    ("Locked OOS 2025 net Sharpe",
-     "window.locked_oos_2025.track_a.net_sharpe", None,
-     r"locked OOS net Sharpe of~\$(-[0-9.]+)\$\s*\n?cannot be distinguished", 3),
-    ("Locked OOS 2025 bootstrap p",
-     "window.locked_oos_2025.track_a.net_sharpe_boot_p", None,
-     r"\$t = -[0-9.]+\$, \$p = ([0-9.]+)\$\)", 2),
-    ("Locked OOS 2025 CI lower",
-     "window.locked_oos_2025.track_a.net_sharpe_ci95_lo", None,
-     r"The 95\\% interval runs from~\$(-[0-9.]+)\$", 2),
-    ("Locked OOS 2025 CI upper",
-     "window.locked_oos_2025.track_a.net_sharpe_ci95_hi", None,
-     r"The 95\\% interval runs from~\$-[0-9.]+\$\s*\n?to~\$\+([0-9.]+)\$", 2),
-    ("Forward window net Sharpe",
-     "forward.track_a.net_sharpe", None,
-     r"returns a net Sharpe of\s*\n?\$\\mathbf\{(-[0-9.]+)\}\$ \(gross", 3),
-    ("Forward window days",
-     "forward.track_a.n_days", None,
-     r"Over ([0-9]+) trading days the frozen composite", 0),
-    ("Ensemble IC (Track A)",
-     "models.track_a.ensemble_ic_mean", None,
-     r"ensemble averages \$\\mathbf\{([0-9.]+)\}\$ across the", 3),
-
-    # tab:rebal. Every cell of this table was hand-typed and every cell drifted:
-    # it still held pre-correction values after two full re-runs, while the
-    # prose around it had been updated. Anchor each row on its own manifest key.
-    ("tab:rebal daily turnover",
-     "backtest.track_a.is_annual_turnover_daily", None,
-     r"Daily  \(1d\) & ([0-9.]+) &", 1),
-    ("tab:rebal daily gross Sharpe",
-     "backtest.track_a.is_gross_sharpe_daily", None,
-     r"Daily  \(1d\) & [0-9.]+ & \$\+([0-9.]+)\$", 3),
-    ("tab:rebal daily net Sharpe",
-     "backtest.track_a.is_net_sharpe_daily", None,
-     r"Daily  \(1d\) & [0-9.]+ & \$\+[0-9.]+\$ & \$\+([0-9.]+)\$", 3),
-    ("tab:rebal weekly turnover",
-     "backtest.track_a.is_annual_turnover_weekly", None,
-     r"Weekly \(5d\) & ([0-9.]+) &", 1),
-    ("tab:rebal weekly gross Sharpe",
-     "backtest.track_a.is_gross_sharpe_weekly", None,
-     r"Weekly \(5d\) & [0-9.]+ & \$\\mathbf\{\+([0-9.]+)\}\$", 3),
-    ("tab:rebal weekly net Sharpe",
-     "backtest.track_a.is_net_sharpe_weekly", None,
-     r"Weekly \(5d\) & [0-9.]+ & \$\\mathbf\{\+[0-9.]+\}\$ & \$\\mathbf\{\+([0-9.]+)\}\$", 3),
-    ("tab:rebal monthly turnover",
-     "backtest.track_a.is_annual_turnover_monthly", None,
-     r"Monthly\(21d\)& ([0-9.]+) &", 1),
-    ("tab:rebal monthly gross Sharpe",
-     "backtest.track_a.is_gross_sharpe_monthly", None,
-     r"Monthly\(21d\)& [0-9.]+ & \$\+([0-9.]+)\$", 3),
-    ("tab:rebal monthly net Sharpe",
-     "backtest.track_a.is_net_sharpe_monthly", None,
-     r"Monthly\(21d\)& [0-9.]+ & \$\+[0-9.]+\$ & \$\+([0-9.]+)\$", 3),
-
-    # tab:funnel. Same failure: the BHY row sat at 12 after the corr_* fix took
-    # it to 13, and the search-adjusted row at 15 after it took 16.
-    ("tab:funnel BH row (Track A)",
-     "fdr.track_a.n_selected_bh", None,
-     r"Screen 1: BH on daily cross-sectional IC  & ([0-9]+) &", 0),
-    ("tab:funnel BH row (Track B)",
-     "fdr.track_b.n_selected_bh", None,
-     r"Screen 1: BH on daily cross-sectional IC  & [0-9]+ & ([0-9]+)", 0),
-    ("tab:funnel BHY row (Track A)",
-     "fdr.track_a.n_selected_bhy", None,
-     r"\\quad under BHY \(dependence-robust\)       & ([0-9]+) &", 0),
-    ("tab:funnel BHY row (Track B)",
-     "fdr.track_b.n_selected_bhy", None,
-     r"\\quad under BHY \(dependence-robust\)       & [0-9]+ & ([0-9]+)", 0),
+    # Emptied for the revision. Every number these regexes read (the IS, 2025,
+    # exploratory and forward Sharpe ratios, the ensemble IC, and the tab:rebal
+    # and tab:funnel cells) is now printed through a macro or a generated table;
+    # the aliases among them are checked by MACRO_BINDINGS below. Add a regex
+    # here only for a number that must stay literal.
 ]
 
 
@@ -318,6 +233,19 @@ MACRO_BINDINGS = (
      "window.exploratory_2022_2024.track_a.net_sharpe"),
     ("Logistic Brier skill score", "CalibrationLogisticBssUncalibrated",
      "calibration.logistic.bss_uncalibrated"),
+    ("IS gross Sharpe (weekly)", "ISgross", "backtest.track_a.is_gross_sharpe_weekly"),
+    ("2025 validation net Sharpe", "ValNet", "window.locked_oos_2025.track_a.net_sharpe"),
+    ("2025 validation Newey-West p", "ValP", "window.locked_oos_2025.track_a.net_sharpe_nw_p"),
+    ("2025 validation CI lower", "ValCIlo",
+     "window.locked_oos_2025.track_a.net_sharpe_ci95_lo"),
+    ("2025 validation CI upper", "ValCIhi",
+     "window.locked_oos_2025.track_a.net_sharpe_ci95_hi"),
+    ("Test window net Sharpe", "TestNet", "forward.track_a.net_sharpe"),
+    ("Test window days", "TestDays", "forward.track_a.n_days"),
+    ("Ensemble IC (Track A)", "ModelsTrackAEnsembleIcMean", "models.track_a.ensemble_ic_mean"),
+    ("Ablation: all features, SHAP, in sample", "AblAllShapIs",
+     "ablation.track_a.all_shap.is.net_sr"),
+    ("Ablation: deployed book, in sample", "AblBaseIs", "ablation.track_a.baseline.is.net_sr"),
 )
 
 _DEF = re.compile(r"\\(?:new|renew|provide)command\{\\([A-Za-z]+)\}\{(.*)\}\s*$")

@@ -20,11 +20,11 @@ STOP_RC=75        # "stopped cleanly on request": not a failure
 CHAIN_ORDER=(
   panel_universe_check walk_forward_v3
   shap_v3 fdr_v3 bhy_v3 placebo_v3 embargo_v3 stage_a_consistency
-  search_adjusted tab_search_adjusted
+  search_adjusted
   with_intercept_target with_intercept_fdr
   ta_fdr_v3_B2000 pbo_selection_path cost_scenarios_v3 signals_v3 backtest_is_v3
   sensitivity_v3 baselines_v3
-  tab_ta_fdr ta_fdr_power feature_anatomy online_fdr factor_hedge
+  ta_fdr_power feature_anatomy online_fdr factor_hedge
   fdr_seed_stability dsr pbo_walk_forward
   excl_megacap_v3 regime_signal_v3 ml_baseline_v3 mlp_baseline_v3
   conformal_v3
@@ -32,8 +32,8 @@ CHAIN_ORDER=(
   aum_sweep turnover_decomp r3b_cross_universe aci conformal_gate brier_calibration
   attribution ablation
   wf_strategy_opt predictive_metrics lag_study
-  universe_funnel record_synthesis tab_windows tab_universe_funnel tab_baselines
-  tab_rebal tab_cost_calibrated tab_r3 supp_tables regenerate_numbers make_figures
+  universe_funnel price_panel record_synthesis tab_r3 tab_cost_calibrated tab_search_adjusted tab_ta_fdr tab_windows tab_universe_funnel tab_baselines
+  tab_rebal supp_tables regenerate_numbers make_figures
 )
 
 panel_sig() { stat -f "%m:%z" "$CHAIN_PANEL"; }

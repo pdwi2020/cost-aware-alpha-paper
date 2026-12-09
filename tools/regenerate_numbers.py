@@ -147,6 +147,15 @@ def format_value(value, key: str = "") -> str:
         # Brier score and calibration error: four decimals (0.2474, 0.0024).
         if last.startswith(("brier_", "ece_")):
             return f"{value:.4f}"
+        # Price-panel provenance: shares and coverage in percent (12.1%, 91.3%),
+        # the identity-mismatch share to two decimals (0.81%), correlations to
+        # three (0.999).
+        if k.startswith("data.") and last == "identity_member_days_pct":
+            return f"{value:.2f}"
+        if k.startswith("data.") and last.endswith("_pct"):
+            return f"{value:.1f}"
+        if k.startswith("data.") and "corr" in last:
+            return f"{value:.3f}"
         # Conformal coverage in percent, as the text prints it (88.4%).
         if k.startswith(("aci.", "calibration.conformal.")) and last.endswith("_pct"):
             return f"{value:.1f}"

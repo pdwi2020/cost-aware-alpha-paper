@@ -100,10 +100,6 @@ stage_script stage_a scripts/run_v3_stage_a.sh
 step stage_a_consistency 300 python3 -u scripts/check_stage_a_consistency.py
 
 step search_adjusted 3600 python3 -u src/fdr/run_search_adjusted_fdr.py
-# The table and macros are rendered straight from the run's JSON. They were
-# outside the chain once, and the result was tab_search_adjusted.tex sitting at
-# the previous vintage's counts while the JSON beside it held the current ones.
-step tab_search_adjusted 300 python3 -u tools/gen_tab_search_adjusted.py
 
 # The v3 (with-intercept) target as a comparison: rebuild it, check that the
 # primary target rebuilds to the stored column, and test it. No retraining.
@@ -115,11 +111,6 @@ step with_intercept_fdr 1800 python3 -u src/fdr/run_fdr_with_intercept.py
 # ---------------------------------------------------------------------------
 stage_script stage_b scripts/run_v3_stage_b.sh
 
-# Stage B runs TA-FDR; its table is rendered here, for the same reason
-# tab_search_adjusted is. Table 6 once held the superseded v2 p-values, the
-# exact numbers a reviewer had cited as evidence the old null was invalid,
-# beside a v3 parquet that disagreed with every one of them.
-step tab_ta_fdr 300 python3 -u tools/gen_tab_ta_fdr.py
 # Power and controls for the TA-FDR verdict (Reviewer 5, point 3).
 step ta_fdr_power 3600 python3 -u src/backtest/run_ta_fdr_power.py
 # After TA-FDR: the case study also records the Screen 2 figures from it.
@@ -183,13 +174,26 @@ step lag_study 14400 python3 -u src/models/run_lag_study.py
 # 4. Manifest, tables, macros, figures.
 # ---------------------------------------------------------------------------
 step universe_funnel 1800 python3 -u src/data/record_universe_funnel.py
+# Price-panel provenance and the yfinance-versus-1-minute cross-source check
+# (reads the cached ticker-year table; --refresh needs the X9 1-minute store).
+step price_panel 600 python3 -u src/data/record_price_panel.py
 step record_synthesis 1800 python3 -u tools/record_synthesis.py
+# gen_tab_r3 and gen_tab_cost_calibrated also record to the manifest, so they
+# run before the other table generators: check_coherence flags any generated
+# table older than the manifest.
+step tab_r3 300 python3 -u tools/gen_tab_r3.py
+step tab_cost_calibrated 300 python3 -u tools/gen_tab_cost_calibrated.py
+# The search-adjusted and TA-FDR tables and macros are rendered straight from
+# their runs' outputs (both were once left at a previous vintage while the
+# JSON or parquet beside them moved on: Table 6 held the superseded v2
+# p-values a reviewer had cited). They are rendered here with the other
+# tables, after the last stage that writes the manifest.
+step tab_search_adjusted 300 python3 -u tools/gen_tab_search_adjusted.py
+step tab_ta_fdr 300 python3 -u tools/gen_tab_ta_fdr.py
 step tab_windows 300 python3 -u tools/gen_tab_windows.py
 step tab_universe_funnel 300 python3 -u tools/gen_tab_universe_funnel.py
 step tab_baselines 300 python3 -u tools/gen_tab_baselines.py
 step tab_rebal 300 python3 -u tools/gen_tab_rebal.py
-step tab_cost_calibrated 300 python3 -u tools/gen_tab_cost_calibrated.py
-step tab_r3 300 python3 -u tools/gen_tab_r3.py
 # Supplementary per-feature FDR table and per-fold IC matrix (read the FDR
 # results and the walk-forward IC file; both sat at June values outside the chain).
 step supp_tables 300 python3 -u src/diagnostics/make_supp_tables.py
