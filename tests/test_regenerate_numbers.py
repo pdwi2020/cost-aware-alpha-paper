@@ -179,3 +179,12 @@ class TestCountsStoredAsFloats:
 def test_min_detectable_sharpe_is_unsigned():
     assert format_value(3.4415, "forward.track_a.min_detectable_sharpe") == "3.44"
     assert format_value(-0.2044, "forward.track_a.net_sharpe") == "-0.204"
+
+
+def test_dsr_and_pbo_are_unsigned_probabilities():
+    assert format_value(0.017799, "dsr_table.track_a.n54.dsr") == "0.018"
+    assert format_value(6.6e-05, "pbo_selection_path.track_a.selection_path_54_wf.deployed_dsr") == "< 0.001"
+    assert format_value(0.28671, "pbo_selection_path.track_a.fullis_2013_2021.pbo") == "0.287"
+    # the expected maximum Sharpe keeps its sign; its standard error does not
+    assert format_value(0.77075, "dsr_table.track_a.n54.e_max_sr_ann") == "+0.771"
+    assert format_value(0.33429, "dsr_table.track_a.n54.se_sr_ann") == "0.334"

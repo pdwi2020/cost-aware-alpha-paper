@@ -127,6 +127,15 @@ def format_value(value, key: str = "") -> str:
         if "min_detectable" in k:
             return f"{value:.2f}"
 
+        # DSR and PBO are probabilities, not Sharpe ratios ("dsr" contains "sr").
+        last = k.rsplit(".", 1)[-1]
+        if last in ("dsr", "deployed_dsr", "pbo"):
+            return "< 0.001" if 0 <= value < 0.001 else f"{value:.3f}"
+
+        # A standard error is a magnitude, so it carries no sign.
+        if last.startswith("se_"):
+            return f"{value:.3f}"
+
         # Sharpe ratios and returns: sign matters, three decimals is plenty.
         if any(t in k for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
             return f"{value:+.3f}"
