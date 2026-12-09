@@ -42,7 +42,7 @@ rows, or ic_bar is 0/NaN (see `orientation_signs`).
 ### Joint null — recentred stationary block bootstrap
 For each track, ONE shared (B, T) index matrix is drawn via
 `_draw_stationary_block_bootstrap_indices` (Politis-Romano; geometric block
-lengths, mean = block_length_days from config/spec.yaml, default 21) — the
+lengths, mean = block_length_days from config/spec_v4.yaml, default 21) — the
 SAME index matrix is reused across every feature, which is what makes the
 null "joint": cross-feature dependence in the resampled panel is preserved
 because every feature is resampled along the identical date permutation for a
@@ -120,7 +120,7 @@ FDR_PATH   = ROOT / "data" / "processed" / "fdr_results.parquet"
 FEAT_PATH  = ROOT / "data" / "processed" / "features_all.parquet"
 OHLCV_PATH = ROOT / "data" / "processed" / "daily_ohlcv_v3.parquet"
 CFG_PATH   = ROOT / "configs" / "backtest.yaml"
-SPEC_PATH  = ROOT / "config" / "spec.yaml"
+SPEC_PATH  = ROOT / "config" / "spec_v4.yaml"
 
 # v2 (invalid-null) outputs — renamed, not deleted, at the start of main().
 OLD_TAFDR_PATH = ROOT / "data" / "processed" / "ta_fdr.parquet"
@@ -137,7 +137,7 @@ FDR_Q      = 0.10
 REBAL_FREQ = 5
 VOL_WINDOW = 21
 
-# Read TA-FDR parameters from spec.yaml (authoritative)
+# Read TA-FDR parameters from the current spec (spec_v4.yaml, authoritative)
 with open(SPEC_PATH) as _f:
     _spec = yaml.safe_load(_f)
 _ta_spec = _spec["ta_fdr"]
