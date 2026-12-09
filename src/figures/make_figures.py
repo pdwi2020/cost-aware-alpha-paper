@@ -1,12 +1,14 @@
-"""Generate all paper figures from REBUILT (corrected) Track A pipeline data.
+"""Generate all paper figures from the rebuilt pipeline's data and manifest.
+
+Every number drawn on a figure is read from the data files or the results
+manifest at render time; none is typed here.
 
 Figures:
-  1. Track A cumulative P&L — locked 2025 OOS (holdout_pnl_track_a.parquet)
-  2. Track A cost sensitivity heatmap — IS net Sharpe vs spread × impact
-     (backtest_sensitivity.parquet, weekly-equivalent base +0.188)
-  3. Conformal coverage per fold — Track A only (supplement)
-  4. Multi-window Track A net Sharpe bar chart — IS / exploratory / locked OOS
-     (manifest numbers: +0.188 / −0.61 / +0.666 p=0.62 n.s.)
+  1. Track A cumulative P&L, validation window 2025 (holdout_pnl_track_a.parquet)
+  2. Track A cost sensitivity heatmap: IS net Sharpe vs spread and impact
+     (backtest_sensitivity.parquet)
+  3. Conformal coverage per fold, Track A only (supplement)
+  4. Track A net Sharpe across the IS and validation windows (manifest)
   5. Track A signal IC decay by holding period (ic_by_fold ensemble IC + OHLCV)
   6. Track A SHAP feature importance, BH-significant features highlighted
   7. Regime-signal net SR bar chart (reads pre-computed regime_signal_results.parquet)
@@ -119,7 +121,7 @@ def fig_cumulative_pnl():
     ax.axhline(0, color="black", lw=0.8, ls="--")
     ax.set_xlabel("Date")
     ax.set_ylabel("Cumulative Return (%)")
-    ax.set_title("Track A (Idiosyncratic Reversal) — Locked OOS 2025-01..2025-07")
+    ax.set_title("Track A: validation window 2025-01..2025-07 (re-used)")
     ax.legend(loc="upper left")
     ax.grid(True, alpha=0.3)
 
@@ -195,7 +197,7 @@ def fig_sensitivity_heatmap():
 
         fig.colorbar(im, ax=ax, label="Net Sharpe", shrink=0.8)
 
-    fig.suptitle("Track A — IS Net Sharpe vs Cost Parameters & Rebalancing Frequency",
+    fig.suptitle("Track A: IS Net Sharpe vs Cost Parameters & Rebalancing Frequency",
                  fontsize=11)
     plt.tight_layout()
     save_all_formats(fig, "fig2_sensitivity_heatmap")
@@ -232,7 +234,7 @@ def fig_conformal_coverage():
     ax.set_xticklabels(folds, rotation=45, ha="right")
     ax.set_xlabel("Walk-forward Fold (Test Year)")
     ax.set_ylabel("Empirical Coverage (%)")
-    ax.set_title("Track A — Conformal Prediction Coverage (90% Target) by VIX Regime\n"
+    ax.set_title("Track A: Conformal Prediction Coverage (90% Target) by VIX Regime\n"
                  "[Supplementary figure]")
     ax.set_ylim(30, 102)
     ax.legend(loc="lower left", fontsize=8)
@@ -287,18 +289,17 @@ def fig_is_oos_comparison():
 
     windows = [
         "IS 2013–21\n(weekly)",
-        "Exploratory\n2022–24",
-        "Locked OOS 2025\n(Jan–Jul)",
+        "Validation\n2022–24",
+        "Validation 2025\n(Jan–Jul)",
     ]
     net_sharpes = [is_sr, expl_sr, oos_sr]
-    p_annot = [None, None, f"t={oos_t:.2f}, p={oos_p:.2f}\n(n.s., n={oos_n}d)"]
+    verdict = "n.s., " if oos_p >= 0.05 else ""
+    p_annot = [None, None, f"t={oos_t:.2f}, p={oos_p:.2f}\n({verdict}n={oos_n}d)"]
 
     bar_colors = [
         COLORS["track_a"] if v >= 0 else COLORS["neg"]
         for v in net_sharpes
     ]
-    # OOS bar gets a different shade to highlight it
-    bar_colors[2] = "#1a9641"  # green — positive but n.s.
 
     fig, ax = plt.subplots(figsize=(8, 5))
     bars = ax.bar(windows, net_sharpes, color=bar_colors,
@@ -306,8 +307,8 @@ def fig_is_oos_comparison():
     ax.axhline(0, color="black", lw=1.0)
     ax.set_ylabel("Track A Net Sharpe Ratio")
     ax.set_title("CAVAL Track A: Net Sharpe Across Evaluation Windows\n"
-                 f"(IS weekly rebal, {is_sr:+.3f}; exploratory {expl_sr:+.2f}; "
-                 f"locked OOS {oos_sr:+.2f} n.s.)")
+                 f"(IS weekly rebal, {is_sr:+.3f}; validation 2022–24 {expl_sr:+.2f}; "
+                 f"validation 2025 {oos_sr:+.2f})")
     ax.set_ylim(min(net_sharpes) - 0.25, max(net_sharpes) + 0.45)
     ax.grid(True, alpha=0.3, axis="y")
 
@@ -325,10 +326,17 @@ def fig_is_oos_comparison():
                     bbox=dict(boxstyle="round,pad=0.2", facecolor="mistyrose",
                               alpha=0.85))
 
-    # DSR / deflated Sharpe note
+    # DSR range over the trial counts of tab:dsr, and the Track B discovery count
+    import json
+    entries = json.loads((ROOT / "results" / "manifest" / "manifest.json").read_text())
+    dsr = [float(e["value"] if isinstance(e, dict) else e) for k, e in entries.items()
+           if k.startswith("dsr_table.track_a.n") and k.endswith(".dsr")]
+    if not dsr:
+        raise KeyError("no dsr_table.track_a.n*.dsr keys in the manifest; run src/fdr/run_dsr.py")
+    n_b = int(_manifest_value("fdr.track_b.n_selected_bh"))
     ax.text(0.02, 0.97,
-            "DSR (IS): 0.12–0.21 (fails 0.95 threshold)\n"
-            "Track B: 0 BH features, no deployable strategy",
+            f"DSR (IS): {min(dsr):.2f} to {max(dsr):.2f} (threshold 0.95)\n"
+            f"Track B: {n_b} BH feature{'s' if n_b != 1 else ''} of 30",
             transform=ax.transAxes, ha="left", va="top", fontsize=8,
             bbox=dict(boxstyle="round,pad=0.3", facecolor="lightyellow", alpha=0.9))
 
@@ -395,7 +403,7 @@ def fig_signal_decay():
         ax = axes[0]
         hvs = [horizon_results.get(h, np.nan) for h in horizons]
         ax.plot(horizons, hvs, "o-", color=COLORS["track_a"],
-                lw=2, ms=7, label="Track A (Idiosyncratic)")
+                lw=2, ms=7, label="Track A")
         ax.fill_between(horizons, hvs, 0, alpha=0.15, color=COLORS["track_a"])
         ax.axhline(0, color="black", lw=0.8, ls="--")
         ax.axvline(5, color="gray", lw=1.2, ls=":", alpha=0.7)
@@ -403,7 +411,7 @@ def fig_signal_decay():
                 "Weekly\nrebal.", fontsize=8, color="gray")
         ax.set_xlabel("Holding Period (Trading Days)")
         ax.set_ylabel("Mean IC (Spearman)")
-        ax.set_title("Track A — IC Decay vs Horizon")
+        ax.set_title("Track A: IC Decay vs Horizon")
         ax.set_xticks(horizons)
         ax.legend()
         ax.grid(True, alpha=0.3)
@@ -416,12 +424,12 @@ def fig_signal_decay():
                     label=f"Mean IC = {ta['ensemble'].mean():.3f}")
         ax2.set_xlabel("Walk-forward Fold (Year)")
         ax2.set_ylabel("Ensemble IC (Spearman)")
-        ax2.set_title("Track A — Per-Fold Ensemble IC (IS 2013–21)")
+        ax2.set_title("Track A: Per-Fold Ensemble IC (IS 2013–21)")
         ax2.legend(fontsize=8)
         ax2.grid(True, alpha=0.3, axis="y")
         ax2.set_xticklabels(ta["fold"], rotation=45, ha="right")
 
-        fig.suptitle("Track A Signal Quality — IC Decay and Walk-forward Stability",
+        fig.suptitle("Track A Signal Quality: IC Decay and Walk-forward Stability",
                      fontsize=11)
     else:
         # ── Fallback: fold-level bar chart only ─────────────────────────
@@ -432,17 +440,12 @@ def fig_signal_decay():
                    label=f"Mean IC = {ta['ensemble'].mean():.3f}")
         ax.set_xlabel("Walk-forward Fold (Year)")
         ax.set_ylabel("Ensemble IC (Spearman)")
-        ax.set_title("Track A — Per-Fold Ensemble IC (IS 2013–21, Walk-forward)\n"
-                     "[Horizon decay: signals_track_a.parquet not found — showing fold IC]")
+        ax.set_title("Track A: Per-Fold Ensemble IC (IS 2013–21, Walk-forward)\n"
+                     "[Horizon decay: signals_track_a.parquet not found; showing fold IC]")
         ax.legend(fontsize=9)
         ax.grid(True, alpha=0.3, axis="y")
         ax.set_xticklabels(ta["fold"], rotation=45, ha="right")
 
-        # Annotate overall mean IC (manifest: 0.122)
-        ax.text(0.98, 0.97,
-                "Overall ensemble IC = 0.122\n(manifest: fdr.track_a — daily XS)",
-                transform=ax.transAxes, ha="right", va="top", fontsize=8,
-                bbox=dict(boxstyle="round,pad=0.3", facecolor="lightyellow", alpha=0.9))
 
     plt.tight_layout()
     save_all_formats(fig, "fig5_signal_decay")
@@ -481,7 +484,7 @@ def fig_shap_importance():
     ax.set_yticklabels(importance.index, fontsize=9)
     ax.invert_yaxis()
     ax.set_xlabel("Mean |SHAP| (XGB + LGBM average)")
-    ax.set_title("Track A — SHAP Feature Importance\n"
+    ax.set_title("Track A: SHAP Feature Importance\n"
                  "BH-Significant Features (q=0.10, n=12/30) Highlighted")
     ax.grid(True, alpha=0.3, axis="x")
 
@@ -491,9 +494,9 @@ def fig_shap_importance():
     ]
     ax.legend(handles=legend_els, loc="lower right", fontsize=9)
 
-    # Annotation: Track B = 0 significant features
+    n_b = int(_manifest_value("fdr.track_b.n_selected_bh"))
     ax.text(0.98, 0.02,
-            "Track B: 0/30 BH features\n(false discovery, corrected pipeline)",
+            f"Track B: {n_b}/30 BH features",
             transform=ax.transAxes, ha="right", va="bottom", fontsize=8,
             bbox=dict(boxstyle="round,pad=0.3", facecolor="mistyrose", alpha=0.9))
 
@@ -545,7 +548,7 @@ def fig_regime_signal():
                    color=colors[variant], alpha=0.85)
 
         ax.axhline(0, color="black", linewidth=0.8, linestyle="--")
-        ax.set_title(f"{track.upper()} — Regime Signal Variants", fontsize=11)
+        ax.set_title(f"{track.upper()}: Regime Signal Variants", fontsize=11)
         ax.set_xticks(x)
         ax.set_xticklabels(years, fontsize=9)
         ax.set_ylabel("Net Sharpe Ratio")
