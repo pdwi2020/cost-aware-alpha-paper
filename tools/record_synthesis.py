@@ -61,6 +61,15 @@ SUPERSEDED_KEYS = (
     *[f"walkforward.{t}.mean_ic.{m}"
       for t in ("track_a", "track_b")
       for m in ("ridge", "lasso", "rf", "xgb", "lgbm", "ensemble")],
+    # The June single-feature PBO (30 strategies) that the selection-path PBO
+    # replaced, and the December 5 *_nonflat variants that no stage writes any
+    # more (the books no longer carry flat configurations). Nothing cites them,
+    # and left in place they would pass for results of the current run.
+    *[f"pbo.deployed.track_a.{f}"
+      for f in ("degradation_slope", "interpretation", "n_strategies", "pbo")],
+    *[f"pbo_selection_path.track_a.{v}_nonflat.{f}"
+      for v in ("fullis_2013_2021", "fullis_2014_2021", "selection_path_54_wf")
+      for f in ("degradation_slope", "pbo")],
 )
 
 # Models as they appear in ic_by_fold.parquet, in the order the manuscript's
@@ -228,7 +237,7 @@ def record_rebal_grid() -> None:
 
 
 def drop_superseded() -> None:
-    """Remove pre-v3 keys that do not name their rebalancing frequency."""
+    """Remove keys that no current stage writes (see SUPERSEDED_KEYS)."""
     import json
 
     path = ROOT / "results" / "manifest" / "manifest.json"
