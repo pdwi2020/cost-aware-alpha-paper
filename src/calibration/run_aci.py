@@ -129,6 +129,22 @@ def aci_coverage(cal_resid, te_dates, test_resid, gamma=GAMMA):
     return covered / total, float(np.mean(alphas))
 
 
+def aci_summary(out: pd.DataFrame, shock_fold: int = 2020) -> dict[str, float]:
+    """Coverage the paper quotes, in percent: mean over folds, and the shock fold.
+
+    Keys: aci.<track>.{static,aci}_mean_pct, aci.<track>.{static,aci}_<fold>_pct.
+    """
+    summary: dict[str, float] = {}
+    for track, sub in out.groupby("track"):
+        shock = sub.loc[sub["fold"].astype(int) == shock_fold]   # fold ids may be strings
+        if len(shock) != 1:
+            raise ValueError(f"{track}: expected one {shock_fold} fold, found {len(shock)}")
+        for col, name in (("static_coverage", "static"), ("aci_coverage", "aci")):
+            summary[f"aci.{track}.{name}_mean_pct"] = 100.0 * float(sub[col].mean())
+            summary[f"aci.{track}.{name}_{shock_fold}_pct"] = 100.0 * float(shock[col].iloc[0])
+    return summary
+
+
 def main():
     log("=== E1: Adaptive Conformal Inference (Gibbs-Candes 2021) ===\n")
     t0 = time.time()
@@ -151,7 +167,7 @@ def main():
             cal_resid, te_dates, test_resid = out
             stat_cov, _ = static_coverage(cal_resid, test_resid)
             aci_cov, mean_a = aci_coverage(cal_resid, te_dates, test_resid)
-            flag = "  <-- COVID" if fd["fold_id"] == 2020 else ""
+            flag = "  <-- COVID" if int(fd["fold_id"]) == 2020 else ""
             log(f"{fd['fold_id']:>6} {stat_cov*100:>10.1f}% {aci_cov*100:>8.1f}% "
                 f"{mean_a:>13.4f}{flag}")
             rows.append({
@@ -163,9 +179,13 @@ def main():
 
     out = pd.DataFrame(rows)
     out.to_parquet(OUT_PATH, index=False)
+    import src.manifest as manifest
+    for key, value in aci_summary(out).items():
+        manifest.record(key, value, stage="calibration",
+                        meta={"gamma": GAMMA, "target": 1.0 - ALPHA, "source": OUT_PATH.name})
 
     log(f"\n{'='*55}\n  2020 COVID fold: static vs ACI\n{'='*55}")
-    covid = out[out.fold == 2020]
+    covid = out[out.fold.astype(int) == 2020]
     for _, r in covid.iterrows():
         log(f"  {r['track']}: static={r['static_coverage']*100:.1f}%  "
             f"-> ACI={r['aci_coverage']*100:.1f}%  (target 90%)")

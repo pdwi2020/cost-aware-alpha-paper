@@ -155,10 +155,15 @@ step holdout_exploratory 3600 python3 -u src/backtest/run_holdout.py \
 step holdout_exploratory_forward 3600 python3 -u src/backtest/run_holdout.py \
     --start 2025-08-01 --end 2026-03-31 --label exploratory_forward_2025_08_2026_03 \
     --log-exploratory "Spec v4 model evaluated on the v3 forward window after the price-reconstruction fix and the switch to the intercept-free target. The window was scored twice under spec v3 (results/forward_touch_log.json), which remains the only pre-committed test. Exploratory, non-confirmatory; not run through run_forward_holdout.py."
+# Per-year split of the exploratory 2022-2024 books (Year-by-Year subsection).
+step oos_subperiods 600 python3 -u src/backtest/run_oos_subperiods.py
 step aum_sweep 3600 python3 -u src/backtest/run_aum_sweep.py
 step turnover_decomp 3600 python3 -u src/backtest/run_turnover_decomp.py
 step r3b_cross_universe 3600 python3 -u src/backtest/run_r3b_cross_universe.py
 step aci 3600 python3 -u src/calibration/run_aci.py
+step brier_calibration 3600 python3 -u src/calibration/run_brier_calibration.py
+# Feature-group attribution of the deployed in-sample book (checks it reproduces it).
+step attribution 1800 python3 -u src/backtest/run_oos_attribution.py
 
 # Reviewer 3 (Comments 1, 3, 4): walk-forward strategy optimisation, predictive
 # metrics on the saved walk-forward predictions, and the explicit-lag study

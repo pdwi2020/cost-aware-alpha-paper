@@ -8,6 +8,7 @@ Writes three files into paper/ (does not edit main.tex or supplementary.tex):
   paper/tab_ic_summary.tex     each model's mean walk-forward IC, for the main text.
   paper/tab_cost_sweep.tex     Track A IS net Sharpe on the weekly slice of the cost grid.
   paper/tab_pbo_variants.tex   CSCV PBO of the deployed selection path, every variant.
+  paper/tab_brier.tex          probabilistic calibration of the logistic head.
   paper/tab_ic_matrix.tex  per-fold out-of-sample IC of each model, both tracks.
 
 Every count, parameter and threshold in the captions is read from the results
@@ -315,6 +316,40 @@ def pbo_variants_table(path_summary: dict, wf_summary: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+BRIER_ROWS = (("climatology", "Climatology (base rate)"),
+              ("logistic_uncalibrated", "Logistic (uncalibrated)"),
+              ("logistic_isotonic", r"Logistic $+$ isotonic"))
+
+
+def brier_table(cal: pd.DataFrame) -> str:
+    """Brier score, ECE and Brier skill score of the logistic head and its baselines."""
+    by_model = cal.set_index("model")
+    missing = [m for m, _ in BRIER_ROWS if m not in by_model.index]
+    if missing:
+        raise KeyError(f"brier_calibration.parquet lacks rows for {missing}")
+    n_obs = f"{int(cal['n_obs'].iloc[0]):,}".replace(",", "{,}")
+    lines = [
+        HEADER,
+        r"\begin{table}[h]",
+        r"\centering",
+        r"\caption{Probabilistic calibration of the logistic head against its baselines "
+        rf"(Track~A, pooled walk-forward OOS 2013--2021, $N={n_obs}$). ECE uses ten "
+        r"equal-width bins; BSS is normalised against the climatological (training "
+        r"base-rate) forecast. Source: \texttt{brier\_calibration.parquet}.}",
+        r"\label{tab:brier}",
+        r"\begin{tabular}{lccc}",
+        r"\toprule",
+        r"Model & Brier & ECE & BSS \\",
+        r"\midrule",
+    ]
+    for model, label in BRIER_ROWS:
+        r = by_model.loc[model]
+        bss = "$0$" if model == "climatology" else f"${r['bss']:+.3f}$"   # the reference
+        lines.append(f"{label} & ${r['brier']:.4f}$ & ${r['ece']:.4f}$ & {bss} \\\\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
     missing = [c for c in MODELS + ["fold", "track"] if c not in ic.columns]
     if missing:
@@ -376,6 +411,10 @@ def main() -> None:
         json.loads((staging / "pbo_selection_path.json").read_text()),
         json.loads((staging / "pbo_selection_path_wf.json").read_text())))
     print("Wrote paper/tab_pbo_variants.tex")
+    cal = pd.read_parquet(DATA / "brier_calibration.parquet")
+    if "n_obs" in cal.columns:   # absent only in files written before the stage recorded it
+        (PAPER / "tab_brier.tex").write_text(brier_table(cal))
+        print("Wrote paper/tab_brier.tex")
     sens = pd.read_parquet(DATA / "sensitivity_3d.parquet")
     (PAPER / "tab_cost_sweep.tex").write_text(cost_sweep_table(sens))
     print("Wrote paper/tab_cost_sweep.tex")

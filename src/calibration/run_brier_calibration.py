@@ -76,6 +76,22 @@ def brier(p, y):
     return float(np.mean((np.asarray(p) - np.asarray(y)) ** 2))
 
 
+MODEL_TAGS = {"climatology": "climatology", "logistic_uncalibrated": "uncalibrated",
+              "logistic_isotonic": "isotonic"}
+
+
+def brier_summary(out: pd.DataFrame) -> dict:
+    """Manifest keys calibration.logistic.{brier,ece,bss}_<model>, n_obs, base_rate."""
+    summary = {}
+    for _, r in out.iterrows():
+        tag = MODEL_TAGS[r["model"]]
+        for metric in ("brier", "ece", "bss"):
+            summary[f"calibration.logistic.{metric}_{tag}"] = float(r[metric])
+    summary["calibration.logistic.n_obs"] = int(out["n_obs"].iloc[0])
+    summary["calibration.logistic.base_rate"] = float(out["base_rate"].iloc[0])
+    return summary
+
+
 def main():
     print("=== R8: Brier / ECE / BSS for the logistic head (Track A, IS 2013-2021) ===\n", flush=True)
     df = pd.read_parquet(FEATURES_PATH)
@@ -165,7 +181,13 @@ def main():
          "bss": 1 - brier(p_cal, y) / b_clim},
     ]
     out = pd.DataFrame(rows)
+    out["n_obs"] = int(len(y))
+    out["base_rate"] = float(y.mean())
     out.to_parquet(OUT, index=False)
+    import src.manifest as manifest
+    for key, value in brier_summary(out).items():
+        manifest.record(key, value, stage="calibration_brier", track="A",
+                        meta={"source": OUT.name, "folds": "walk-forward 2013-2021"})
     print(f"\n  Pooled OOS test rows: {len(y):,}   base rate: {y.mean():.3f}\n")
     print(out.round(4).to_string(index=False))
     print(f"\nWrote {OUT}")

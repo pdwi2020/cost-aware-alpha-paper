@@ -193,6 +193,13 @@ def main():
 
     pd.DataFrame(all_metrics).to_parquet(OUT_METRICS, index=False)
     pd.DataFrame(all_year).to_parquet(OUT_YEAR, index=False)
+    import src.manifest as manifest
+    for m in all_metrics:
+        for field, name in (("net_pnl_sharpe", "net_sharpe"), ("gross_pnl_sharpe", "gross_sharpe")):
+            manifest.record(f"battery.cross_universe.{m['track']}.{name}", float(m[field]),
+                            stage="cross_universe", track=m["track"].split("_")[1].upper(),
+                            meta={"universe": "NDX100+SPX100",
+                                  "window": f"{HOLDOUT_START}..{HOLDOUT_END}"})
     log(f"\nSaved → {OUT_METRICS}")
     log(f"Saved → {OUT_YEAR}")
     log(f"Total elapsed: {time.time()-t0:.1f}s")

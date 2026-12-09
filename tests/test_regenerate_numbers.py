@@ -226,3 +226,25 @@ def test_arv_prints_as_whole_percent_and_thresholds_stay_distinct():
 def test_feature_name_values_print_in_typewriter_with_escaped_underscore():
     assert format_value("vol_21d", "anatomy.track_a.example_feature") == r"\texttt{vol\_21d}"
     assert format_value("corr_XLV", "factor_hedge.track_a.max_hedged_feature") == r"\texttt{corr\_XLV}"
+
+
+def test_turnover_split_prints_percent_and_multiples():
+    assert format_value(0.4569, "backtest.track_a.turnover.signal_driven_frac") == "46"
+    assert format_value(24.0445, "backtest.track_a.turnover.rebalancing_driven_annual") == "24.0"
+
+
+def test_aci_coverage_prints_one_decimal():
+    assert format_value(88.4321, "aci.track_a.static_mean_pct") == "88.4"
+
+
+def test_brier_metrics_formatting():
+    assert format_value(0.0104, "calibration.logistic.bss_uncalibrated") == "+0.010"
+    assert format_value(0.24741, "calibration.logistic.brier_uncalibrated") == "0.2474"
+
+
+def test_baseline_cost_drag_prints_whole_bps():
+    assert format_value(310.368, "battery.baselines.Reversal_L_S_5d.IS_2013_21.cost_drag") == "310"
+
+
+def test_logo_contribution_is_signed_sharpe():
+    assert format_value(0.15564, "attribution.track_a.sector.logo_contribution") == "+0.156"

@@ -138,6 +138,21 @@ def format_value(value, key: str = "") -> str:
         # ARV is a share of the cost grid; the prose prints it as a percentage.
         if last.startswith("arv_"):
             return f"{100 * value:.0f}"
+        # Other shares (turnover split): whole percentages as well.
+        if last.endswith("_frac"):
+            return f"{100 * value:.0f}"
+        # Brier skill score: a signed skill, three decimals (+0.010).
+        if last.startswith("bss_"):
+            return f"{value:+.3f}"
+        # Brier score and calibration error: four decimals (0.2474, 0.0024).
+        if last.startswith(("brier_", "ece_")):
+            return f"{value:.4f}"
+        # Conformal coverage in percent, as the text prints it (88.4%).
+        if k.startswith("aci.") and last.endswith("_pct"):
+            return f"{value:.1f}"
+        # Turnover multiples under a turnover namespace (24.0x a year).
+        if ".turnover." in k and last.endswith("_annual"):
+            return f"{value:.1f}"
         if last in ("dsr", "deployed_dsr", "pbo"):
             return "< 0.001" if 0 <= value < 0.001 else f"{value:.3f}"
 
@@ -145,6 +160,9 @@ def format_value(value, key: str = "") -> str:
         if last.startswith("se_"):
             return f"{value:.3f}"
 
+        # A leave-one-group-out contribution is a difference of Sharpe ratios.
+        if last == "logo_contribution":
+            return f"{value:+.3f}"
         # Sharpe ratios and returns: sign matters, three decimals is plenty.
         if any(t in k for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
             return f"{value:+.3f}"
@@ -159,7 +177,8 @@ def format_value(value, key: str = "") -> str:
             return f"{value:.1f}"
 
         # Costs in basis points: whole bps once they are large, else two decimals.
-        if "bps" in last:
+        # (The baseline battery names its drag "cost_drag", in bps a year.)
+        if "bps" in last or last == "cost_drag":
             return f"{value:.0f}" if abs(value) >= 10 else f"{value:.2f}"
 
         # Turnover multiples (52.7x a year).

@@ -5,14 +5,18 @@ temporal stability. This script splits the 2022-2024 holdout into annual
 sub-periods and computes net Sharpe, annualised net return, max drawdown, and
 cost drag for each year and for the full window.
 
-Inputs:
-    data/processed/holdout_pnl_track_a.parquet
-    data/processed/holdout_pnl_track_b.parquet
+Inputs (the exploratory-window books written by run_holdout.py; the
+holdout_pnl_<track>.parquet files hold the 2025 validation window instead, which
+is what this script used to read before splitting it into years it does not
+contain):
+    data/processed/holdout_pnl_exploratory_2022_2024_track_a.parquet
+    data/processed/holdout_pnl_exploratory_2022_2024_track_b.parquet
     (columns: gross_pnl, spread_cost, impact_cost, borrow_cost, total_cost,
               net_pnl, turnover; date-indexed)
 
 Output:
     data/processed/oos_subperiods.parquet
+    manifest: oos_subperiods.<track>.y<year>.{net_sr,gross_sr,n_days}
     (cols: track, period, n_days, gross_sr, net_sr, ann_net_pct,
            max_dd_pct, calmar, cost_drag_bps)
 
@@ -32,6 +36,7 @@ sys.path.insert(0, str(ROOT))
 DATA = ROOT / "data" / "processed"
 OUT  = DATA / "oos_subperiods.parquet"
 ANN  = 252.0
+YEARS = (2022, 2023, 2024)
 
 
 def sharpe_ann(r: np.ndarray) -> float:
@@ -70,21 +75,36 @@ def compute_period(pnl: pd.DataFrame, label: str, track: str) -> dict:
     }
 
 
+def year_rows(pnl: pd.DataFrame, track: str, years=YEARS) -> list[dict]:
+    """One row per calendar year; every year must be present in the book."""
+    rows = []
+    for yr in years:
+        sub = pnl[pnl.index.year == yr]
+        if len(sub) < 2:
+            raise ValueError(f"{track}: {len(sub)} days in {yr}; wrong input file?")
+        rows.append(compute_period(sub, str(yr), track))
+    return rows
+
+
 def main():
     rows = []
     for track in ["track_a", "track_b"]:
-        pnl = pd.read_parquet(DATA / f"holdout_pnl_{track}.parquet")
+        pnl = pd.read_parquet(DATA / f"holdout_pnl_exploratory_2022_2024_{track}.parquet")
         pnl.index = pd.to_datetime(pnl.index)
-        pnl["year"] = pnl.index.year
 
-        for yr in [2022, 2023, 2024]:
-            sub = pnl[pnl["year"] == yr]
-            rows.append(compute_period(sub, str(yr), track))
+        rows.extend(year_rows(pnl, track))
 
         rows.append(compute_period(pnl, "OOS (2022-24)", track))
 
     df = pd.DataFrame(rows)
     df.to_parquet(OUT, index=False)
+    import src.manifest as manifest
+    for r in df[df["period"].isin([str(y) for y in YEARS])].itertuples():
+        for field in ("net_sr", "gross_sr", "n_days"):
+            manifest.record(f"oos_subperiods.{r.track}.y{r.period}.{field}",
+                            getattr(r, field), stage="oos_subperiods",
+                            track=r.track.split("_")[1].upper(),
+                            meta={"window": "exploratory_2022_2024"})
 
     pd.set_option("display.width", 160, "display.max_columns", 20)
     print("\n=== OOS Sub-Period Performance ===\n")

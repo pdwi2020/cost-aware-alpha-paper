@@ -167,3 +167,16 @@ def test_pbo_variants_table_rejects_a_missing_variant():
             "variants": [_pbo_variant("selection_path_54", 0.3, -0.7, 0.0, 0.0, 10)]}
     with pytest.raises(KeyError):
         pbo_variants_table(path, {"variants": []})
+
+
+def test_brier_table_rows_and_count():
+    from src.diagnostics.make_supp_tables import brier_table
+    cal = pd.DataFrame({
+        "model": ["climatology", "logistic_uncalibrated", "logistic_isotonic"],
+        "brier": [0.25, 0.2474, 0.2479], "ece": [0.0007, 0.0024, 0.0092],
+        "bss": [0.0, 0.0104, 0.0085], "n_obs": [852007] * 3, "base_rate": [0.49] * 3,
+    })
+    tex = brier_table(cal)
+    assert r"$N=852{,}007$" in tex
+    assert r"Logistic (uncalibrated) & $0.2474$ & $0.0024$ & $+0.010$ \\" in tex
+    assert tex.count(r"\\") == 4
