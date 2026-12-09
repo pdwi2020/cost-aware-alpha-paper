@@ -150,6 +150,13 @@ step turnover_decomp 3600 python3 -u src/backtest/run_turnover_decomp.py
 step r3b_cross_universe 3600 python3 -u src/backtest/run_r3b_cross_universe.py
 step aci 3600 python3 -u src/calibration/run_aci.py
 
+# Reviewer 3 (Comments 1, 3, 4): walk-forward strategy optimisation, predictive
+# metrics on the saved walk-forward predictions, and the explicit-lag study
+# (checkpointed per track, inputs and fold).
+step wf_strategy_opt 3600 python3 -u src/backtest/run_wf_strategy_opt.py
+step predictive_metrics 3600 python3 -u src/models/run_predictive_metrics.py
+step lag_study 14400 python3 -u src/models/run_lag_study.py
+
 # ---------------------------------------------------------------------------
 # 4. Manifest, tables, macros, figures.
 # ---------------------------------------------------------------------------
@@ -159,6 +166,9 @@ step tab_windows 300 python3 -u tools/gen_tab_windows.py
 step tab_universe_funnel 300 python3 -u tools/gen_tab_universe_funnel.py
 step tab_baselines 300 python3 -u tools/gen_tab_baselines.py
 step tab_rebal 300 python3 -u tools/gen_tab_rebal.py
+# Supplementary per-feature FDR table and per-fold IC matrix (read the FDR
+# results and the walk-forward IC file; both sat at June values outside the chain).
+step supp_tables 300 python3 -u src/diagnostics/make_supp_tables.py
 step regenerate_numbers 600 python3 -u tools/regenerate_numbers.py
 step make_figures 3600 python3 -u src/figures/make_figures.py
 

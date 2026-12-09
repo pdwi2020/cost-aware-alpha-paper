@@ -29,8 +29,9 @@ CHAIN_ORDER=(
   conformal_v3
   holdout_locked holdout_exploratory holdout_exploratory_forward
   aum_sweep turnover_decomp r3b_cross_universe aci
+  wf_strategy_opt predictive_metrics lag_study
   universe_funnel record_synthesis tab_windows tab_universe_funnel tab_baselines
-  tab_rebal regenerate_numbers make_figures
+  tab_rebal supp_tables regenerate_numbers make_figures
 )
 
 panel_sig() { stat -f "%m:%z" "$CHAIN_PANEL"; }
@@ -56,6 +57,7 @@ unit_dir_of() {
         walk_forward_v3)    echo "$CKPT_DIR/walk_forward" ;;
         shap_v3)            echo "$CKPT_DIR/shap" ;;
         pbo_selection_path) echo "$CKPT_DIR/pbo_selection_path" ;;
+        lag_study)          echo "$CKPT_DIR/lag_study" ;;
         ml_baseline_v3)     echo "$CKPT_DIR/ml_baseline" ;;
     esac
 }
