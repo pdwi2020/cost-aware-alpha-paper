@@ -225,3 +225,4 @@ def test_arv_prints_as_whole_percent_and_thresholds_stay_distinct():
 
 def test_feature_name_values_print_in_typewriter_with_escaped_underscore():
     assert format_value("vol_21d", "anatomy.track_a.example_feature") == r"\texttt{vol\_21d}"
+    assert format_value("corr_XLV", "factor_hedge.track_a.max_hedged_feature") == r"\texttt{corr\_XLV}"
