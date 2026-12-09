@@ -101,20 +101,17 @@ def ic(y_pred: np.ndarray, y_true: np.ndarray) -> float:
     return val if np.isfinite(val) else np.nan
 
 
-def daily_ic(y_pred, y_true, dates, min_names: int = 10) -> float:
-    """The manuscript's IC: the mean over dates of the cross-sectional Spearman correlation.
+def daily_ic_series(y_pred, y_true, dates, min_names: int = 10) -> pd.Series:
+    """Cross-sectional Spearman correlation of prediction and target on each date.
 
-    ``ic`` above pools every row of a fold into one correlation, which mixes
-    time-series variation into a cross-sectional estimand; it is kept only as
-    the hyperparameter-selection score, so the fitted models are unchanged.
-    Dates with fewer than ``min_names`` finite pairs, or constant ranks, are skipped.
+    Dates with fewer than ``min_names`` finite pairs, or constant ranks, are dropped.
     """
     df = pd.DataFrame({"d": np.asarray(dates), "p": np.asarray(y_pred, dtype=float),
                        "y": np.asarray(y_true, dtype=float)})
     df = df[np.isfinite(df["p"]) & np.isfinite(df["y"])]
     df = df[df.groupby("d")["p"].transform("size") >= min_names]
     if df.empty:
-        return np.nan
+        return pd.Series(dtype=float)
     by = df["d"]
     rp = df.groupby("d")["p"].rank()
     ry = df.groupby("d")["y"].rank()
@@ -122,7 +119,17 @@ def daily_ic(y_pred, y_true, dates, min_names: int = 10) -> float:
     ry = ry - ry.groupby(by).transform("mean")
     num = (rp * ry).groupby(by).sum()
     den = np.sqrt((rp ** 2).groupby(by).sum() * (ry ** 2).groupby(by).sum())
-    ics = (num / den.where(den > 0)).dropna()
+    return (num / den.where(den > 0)).dropna()
+
+
+def daily_ic(y_pred, y_true, dates, min_names: int = 10) -> float:
+    """The manuscript's IC: the mean over dates of the cross-sectional Spearman correlation.
+
+    ``ic`` above pools every row of a fold into one correlation, which mixes
+    time-series variation into a cross-sectional estimand; it is kept only as
+    the hyperparameter-selection score, so the fitted models are unchanged.
+    """
+    ics = daily_ic_series(y_pred, y_true, dates, min_names)
     return float(ics.mean()) if len(ics) else np.nan
 
 
