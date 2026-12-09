@@ -18,7 +18,7 @@ STOP_RC=75        # "stopped cleanly on request": not a failure
 # Every leaf stage in dependency order, for --from. Stage-script leaves are listed
 # under their stage so that "--from stage_b" clears all of them.
 CHAIN_ORDER=(
-  walk_forward_v3
+  panel_universe_check walk_forward_v3
   shap_v3 fdr_v3 bhy_v3 placebo_v3 embargo_v3 stage_a_consistency
   search_adjusted tab_search_adjusted
   with_intercept_target with_intercept_fdr

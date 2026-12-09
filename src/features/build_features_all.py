@@ -49,7 +49,8 @@ sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env")
 
 from src.data.universe_builder import get_universe_tickers
-from src.data.screen0 import screen0_eligibility, trailing_adv_usd, survivorship_delta
+from src.data import universe_v3
+from src.data.screen0 import screen0_eligibility, trailing_adv_usd
 from src.features.clean_prices import reconstruct_clean_prices
 from src.features.tier2_extended import build_tier2_features
 from src.features.feature_spec import feature_columns as _feature_columns
@@ -159,7 +160,6 @@ def _sanitize_ohlcv_for_tier2(daily: pd.DataFrame, cap: float) -> pd.DataFrame:
     return daily.drop(columns=["_bar_factor"])
 
 CATALOG      = os.environ.get("DUCKDB_CATALOG", "/Volumes/Crucial X9/data/catalog.duckdb")
-SP500_DIR    = ROOT / "datasets" / "sp500_holdings"
 OUT_DIR      = ROOT / "data" / "processed"
 TIER1_PATH   = OUT_DIR / "features_tier1.parquet"
 OHLCV_PATH   = OUT_DIR / "daily_ohlcv_v3.parquet"   # v3 hybrid panel
@@ -171,12 +171,26 @@ UNIVERSE_START = "2010-01-01"
 UNIVERSE_END   = "2026-09-14"
 
 
+def screen0_series(daily_for_screen: pd.DataFrame, universe_choice: str) -> pd.Series:
+    """Screen 0 eligibility for every (ticker, date) row of the panel.
+
+    'pit' is the primary universe of spec v3 and v4: event-dated daily S&P 500
+    membership lagged one trading day, with the lagged price and trailing-ADV
+    filters. Panels built before 2026-12-09 used the annual snapshot files here
+    instead; those miss intra-year index changes and end in 2025, so every 2026
+    row was ineligible. The specs retire them, and nothing in the build reads them.
+    """
+    if universe_choice == "pit":
+        return universe_v3.screen0_daily(daily_for_screen)
+    return screen0_eligibility(daily_for_screen, None, universe=universe_choice)
+
+
 def main() -> pd.DataFrame:
     parser = argparse.ArgumentParser(description="Week 3: Full Feature Engineering (Tier 1 + Tier 2)")
     parser.add_argument(
         "--universe", choices=["pit", "liquidity"], default="pit",
-        help="Screen 0 universe: 'pit' (point-in-time S&P 500 annual, default) "
-             "or 'liquidity' (top-N by trailing ADV, fully reconstructible)."
+        help="Screen 0 universe: 'pit' (event-dated daily point-in-time S&P 500, "
+             "default) or 'liquidity' (top-N by trailing ADV, fully reconstructible)."
     )
     args = parser.parse_args()
     universe_choice = args.universe
@@ -203,8 +217,6 @@ def main() -> pd.DataFrame:
     #    uses the same artifact-free price series as Tier-1 features.
     # ------------------------------------------------------------------
     print("Loading daily OHLCV (v3 hybrid panel)...")
-    from src.data import universe_v3
-
     daily = universe_v3.load_panel(UNIVERSE_START, UNIVERSE_END)
     print(f"  OHLCV shape: {daily.shape}")
     print(f"  Sanitizing OHLCV for Tier-2 (cap=±{SANITIZE_CAP_T2:.0%}) ...")
@@ -410,9 +422,7 @@ def main() -> pd.DataFrame:
     daily_for_screen = daily.copy()
     daily_for_screen["date"] = pd.to_datetime(daily_for_screen["date"])
 
-    s0_series  = screen0_eligibility(
-        daily_for_screen, str(SP500_DIR), universe=universe_choice
-    )
+    s0_series  = screen0_series(daily_for_screen, universe_choice)
     adv_series = trailing_adv_usd(daily_for_screen)
 
     out["s0_eligible"] = s0_series.reindex(out.index)
@@ -424,7 +434,9 @@ def main() -> pd.DataFrame:
     print(f"  Eligible rows: {n_eligible:,} / {n_total:,} "
           f"({100*n_eligible/n_total:.1f}%)  [{time.time()-t_s0:.0f}s]")
 
-    s_delta = survivorship_delta(daily_for_screen, str(SP500_DIR))
+    s_delta = universe_v3.survivorship_delta_daily(
+        daily_for_screen, UNIVERSE_START, UNIVERSE_END
+    )
     print(f"  Survivorship delta (union vs PIT): {s_delta}")
     try:
         from src.manifest import record as _manifest_record

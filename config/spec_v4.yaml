@@ -284,6 +284,24 @@ changes_from_v3:
       lister's. Dates before the first valid price stay NaN: nothing is
       back-filled into the pre-inception period.
     code: "src/features/clean_prices.py (one helper, used by build_features, build_features_all, build_features_r2000, run_baselines, diag_trackb_clean)"
+  screen0_daily_membership:
+    what: >
+      Screen 0 membership in the feature panel (data/processed/features_all.parquet)
+      is the event-dated daily point-in-time list, lagged one trading day, as the
+      primary universe above already specified in v3. Panels built before
+      2026-12-09 took it from the retired annual snapshot files instead.
+    why: >
+      build_features_all.py called screen0_eligibility with its default
+      granularity ('annual'); build_features.py had been moved to daily membership
+      but was not the builder of the chain's panel. Against daily membership the
+      annual screen kept 72-92% of member-days in 2010-2021, admitted 3-7% of
+      eligible rows that were not members, and admitted no name after 2025-12-31
+      because no 2026 snapshot exists. The v3 forward touch ran on that panel, so
+      its book closed out on 2026-01-02 and held nothing for the remaining 60
+      trading days (61 of its 167 days carry no P&L, the entry day included).
+    code: "src/features/build_features_all.screen0_series -> src/data/universe_v3.screen0_daily"
+    gate: "scripts/check_panel_universe.py (chain stage panel_universe_check, before any model)"
+    previous_panel: "X9 archive/panel_annual_screen0_20261209/ (sha256 2e323b54...)"
   holdout_policy:
     pre_committed_test: >
       The v3 forward-window result (2025-08-01..2026-03-31, scored twice, both

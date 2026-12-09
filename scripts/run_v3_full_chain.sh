@@ -80,6 +80,11 @@ IC="data/processed/ic_by_fold.parquet"
 if [ ! -s "$IC" ] || [ ! "$IC" -nt "$PANEL" ]; then
     rm -f "$IC" "$CKPT_DIR/walk_forward_v3.done"
 fi
+# Screen 0 must follow daily index membership before any model sees the panel
+# (panels before 2026-12-09 used the retired annual snapshots; see spec_v4
+# changes_from_v3.screen0_daily_membership).
+step panel_universe_check 900 python3 -u scripts/check_panel_universe.py
+
 # Per-fold checkpoints inside the stage keep finished folds across a restart.
 step walk_forward_v3 14400 python3 -u src/models/run_walk_forward.py
 
