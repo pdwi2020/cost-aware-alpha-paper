@@ -55,8 +55,8 @@ def main() -> None:
     for label, stem in ML:
         rows.append(
             f"{label:<28} & ${need(f'{stem}.IS.gross_sr'):+.3f}$ & "
-            f"${need(f'{stem}.IS.net_sr'):+.3f}$ & --- & "
-            f"${need(f'{stem}.OOS.gross_sr'):+.3f}$ & ${need(f'{stem}.OOS.net_sr'):+.3f}$ & --- \\\\"
+            f"${need(f'{stem}.IS.net_sr'):+.3f}$ & n/a & "
+            f"${need(f'{stem}.OOS.gross_sr'):+.3f}$ & ${need(f'{stem}.OOS.net_sr'):+.3f}$ & n/a \\\\"
         )
     rows.append(
         r"Track~A (ours)               & "
