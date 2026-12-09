@@ -6,6 +6,7 @@ Writes three files into paper/ (does not edit main.tex or supplementary.tex):
                            Track A bootstrap p-value.
   paper/tab_fdr_selected.tex  the BH rejections of each track, for the main text.
   paper/tab_ic_summary.tex     each model's mean walk-forward IC, for the main text.
+  paper/tab_cost_sweep.tex     Track A IS net Sharpe on the weekly slice of the cost grid.
   paper/tab_ic_matrix.tex  per-fold out-of-sample IC of each model, both tracks.
 
 Every count, parameter and threshold in the captions is read from the results
@@ -218,6 +219,49 @@ def ic_summary_table(ic: pd.DataFrame, mlp: pd.DataFrame) -> str:
     return "\n".join(lines) + "\n"
 
 
+BASE_SPREAD_BPS, BASE_ETA, WEEKLY = 3, 0.10, 5
+
+
+def cost_sweep_table(sens: pd.DataFrame) -> str:
+    """Track A in-sample net Sharpe over half-spread x impact at weekly rebalancing."""
+    g = sens[(sens.track == "track_a") & (sens.rebal_freq == WEEKLY)]
+    grid = g.pivot_table(index="spread_bps", columns="impact_coeff", values="net_pnl_sharpe")
+    if grid.isna().any().any():
+        raise ValueError("cost grid has missing cells")
+    spreads, etas = list(grid.index), list(grid.columns)
+    base = float(grid.loc[BASE_SPREAD_BPS, BASE_ETA])
+    lo, hi = float(grid.min().min()), float(grid.max().max())
+    n_pos = int((grid > 0).sum().sum())
+    caption = (
+        r"Track~A in-sample (2013--2021) net Sharpe ratio under alternative "
+        r"execution-cost assumptions, weekly rebalancing, water-fill cap. Rows: "
+        r"half-spread $h$ in bps; columns: impact coefficient $\eta$. Base case "
+        rf"(bold): $h={BASE_SPREAD_BPS}$~bps, $\eta={BASE_ETA:.2f}$, net Sharpe "
+        rf"${base:+.3f}$. The {grid.size} cells range from ${lo:+.3f}$ to ${hi:+.3f}$, "
+        rf"and {n_pos} are positive. Source: \texttt{{sensitivity\_3d.parquet}}."
+    )
+    lines = [
+        HEADER,
+        r"\begin{table}[h]",
+        r"\centering",
+        r"\caption{" + caption + "}",
+        r"\label{tab:cost_sweep}",
+        r"\begin{tabular}{l" + "c" * len(etas) + "}",
+        r"\toprule",
+        r"$h$ (bps) $\backslash$ $\eta$ & " + " & ".join(f"${e:.2f}$" for e in etas) + r" \\",
+        r"\midrule",
+    ]
+    for h in spreads:
+        cells = []
+        for e in etas:
+            v = f"{grid.loc[h, e]:+.3f}"
+            is_base = h == BASE_SPREAD_BPS and abs(e - BASE_ETA) < 1e-9
+            cells.append(rf"$\mathbf{{{v}}}$" if is_base else f"${v}$")
+        lines.append(f"{int(h)} & " + " & ".join(cells) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
     missing = [c for c in MODELS + ["fold", "track"] if c not in ic.columns]
     if missing:
@@ -274,6 +318,9 @@ def main() -> None:
     mlp = pd.read_parquet(DATA / "mlp_ic_by_fold.parquet")
     (PAPER / "tab_ic_summary.tex").write_text(ic_summary_table(ic, mlp))
     print("Wrote paper/tab_ic_summary.tex")
+    sens = pd.read_parquet(DATA / "sensitivity_3d.parquet")
+    (PAPER / "tab_cost_sweep.tex").write_text(cost_sweep_table(sens))
+    print("Wrote paper/tab_cost_sweep.tex")
 
 
 if __name__ == "__main__":

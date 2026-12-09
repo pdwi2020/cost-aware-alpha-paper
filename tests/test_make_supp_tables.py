@@ -116,3 +116,19 @@ def test_ic_summary_rejects_mismatched_folds():
     ic, mlp = _ic_folds()
     with pytest.raises(ValueError):
         ic_summary_table(ic, mlp[mlp.fold != 2015])
+
+
+def test_cost_sweep_bolds_base_cell_and_summarises_from_data():
+    from src.diagnostics.make_supp_tables import cost_sweep_table
+    rows = []
+    for track in ("track_a", "track_b"):
+        for h in (1, 3, 10):
+            for eta in (0.05, 0.10):
+                for rebal in (1, 5):
+                    rows.append({"track": track, "spread_bps": h, "impact_coeff": eta,
+                                 "rebal_freq": rebal,
+                                 "net_pnl_sharpe": 0.2 - 0.02 * h - eta + (0.5 if rebal == 1 else 0)})
+    tex = cost_sweep_table(pd.DataFrame(rows))
+    assert r"$\mathbf{+0.040}$" in tex          # h=3, eta=0.10, weekly
+    assert "The 6 cells range from $-0.100$ to $+0.130$, and 4 are positive" in tex
+    assert tex.count(r"\mathbf") == 1
