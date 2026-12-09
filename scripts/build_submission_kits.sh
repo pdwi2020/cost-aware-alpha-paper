@@ -30,11 +30,20 @@ DEPS=$(python3 - <<'PY'
 import re, pathlib
 paper = pathlib.Path("paper")
 want = set()
-for root in ("main.tex", "supplementary.tex"):
+# Follow \input recursively: caval_macros.tex itself inputs generated_numbers.tex.
+queue = ["main.tex", "supplementary.tex"]
+texts = []
+while queue:
+    root = queue.pop()
+    if root in want:
+        continue
     want.add(root)
-    text = (paper / root).read_text()
+    # Drop comments first: a commented-out \input is not a dependency.
+    text = re.sub(r"(?<!\\)%.*", "", (paper / root).read_text())
+    texts.append(text)
     for name in re.findall(r"\\input\{([^}]+)\}", text):
-        want.add(name if name.endswith(".tex") else name + ".tex")
+        queue.append(name if name.endswith(".tex") else name + ".tex")
+for text in texts:
     for name in re.findall(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", text):
         # LaTeX resolves the extension; find whatever is on disk.
         if pathlib.Path(paper / name).exists():
