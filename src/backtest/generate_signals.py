@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.universe_paths import proc
+from src.features.xs_standardise import winsorise_zscore_wide
 
 FDR_PATH  = proc(ROOT, "fdr_results.parquet")
 SHAP_PATH = proc(ROOT, "shap_summary.parquet")
@@ -77,18 +78,57 @@ def build_signal_weights(track: str, fdr_df: pd.DataFrame, shap_df: pd.DataFrame
     return w
 
 
+def feature_signal_wide(
+    feat_df: pd.DataFrame,
+    feature: str,
+    start_date: str,
+    end_date: str,
+    standardise: bool = True,
+) -> pd.DataFrame:
+    """One feature as a (date x ticker) signal input.
+
+    ``standardise`` (spec v4): winsorise at the 1st/99th cross-sectional
+    percentiles and z-score per date (src.features.xs_standardise), the rule the
+    manuscript states and the model suite applies. Then a name present on a date
+    with a missing value gets that date's cross-sectional median; a name absent
+    from the panel stays NaN (Screen 0 masks it either way), and a date on which
+    the feature is missing for every name stays NaN.
+
+    ``standardise=False`` reproduces the v3 signal, which used raw values; it
+    exists only so that the pre-committed v3 forward result can be recomputed as
+    it was scored.
+    """
+    dates = feat_df.index.get_level_values("date")
+    mask = (dates >= pd.Timestamp(start_date)) & (dates <= pd.Timestamp(end_date))
+    col = feat_df.loc[mask, feature]
+    wide = col.unstack(level="ticker").astype(float)
+    present = pd.Series(1.0, index=col.index).unstack(level="ticker").notna()
+    if standardise:
+        wide = winsorise_zscore_wide(wide)
+    values = wide.to_numpy(copy=True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)       # all-NaN dates stay NaN
+        med = np.nanmedian(values, axis=1, keepdims=True)
+    fill = np.isnan(values) & present.reindex_like(wide).to_numpy()
+    values[fill] = np.broadcast_to(med, values.shape)[fill]
+    # No inferred frequency on the index: the per-date loop this replaced never
+    # set one, and downstream frames compare equal only without it.
+    index = pd.DatetimeIndex(wide.index, freq=None)
+    return pd.DataFrame(values, index=index, columns=wide.columns)
+
+
 def generate_composite_signal(
     feat_df: pd.DataFrame,
     weights: pd.Series,
     start_date: str = "2013-01-01",
     end_date: str = "2021-12-31",
+    standardise: bool = True,
 ) -> pd.DataFrame:
-    """Compute signal matrix (date × ticker) for the IS+walk-forward period.
+    """Signal matrix (date x ticker): Signal_t,i = sum_f w_f * x_t,i,f.
 
-    Signal_t,i = sum_f (w_f × feature_{t,i,f})
-
-    Missing feature values filled with cross-sectional median to avoid
-    signal NaN propagation.
+    x is each feature after ``feature_signal_wide`` (winsorised and z-scored per
+    date unless ``standardise=False``), so a weight means the same thing for
+    every feature whatever its units.
     """
     features = [f for f in weights.index if f in feat_df.columns]
     missing  = [f for f in weights.index if f not in feat_df.columns]
@@ -97,31 +137,15 @@ def generate_composite_signal(
     if not features:
         raise ValueError("No feature columns found in data")
 
-    # Slice date range
-    dates = feat_df.index.get_level_values("date")
-    mask  = (dates >= pd.Timestamp(start_date)) & (dates <= pd.Timestamp(end_date))
-    sub   = feat_df.loc[mask, features]
-
-    w_sub = weights.loc[features]
-
-    # Pivot to (date × ticker) for each feature → compute weighted sum
-    all_dates = sub.index.get_level_values("date").unique().sort_values()
-    all_tickers = sub.index.get_level_values("ticker").unique()
-
-    records = []
-    for d in all_dates:
-        day_data = sub.xs(d, level="date")          # ticker × features
-        # Cross-sectional median fill per feature
-        row_signal = pd.Series(0.0, index=day_data.index)
-        for feat, w in w_sub.items():
-            col = day_data[feat].copy()
-            med = col.median()
-            col = col.fillna(med)
-            row_signal += w * col
-        records.append(row_signal.rename(d))
-
-    signal_df = pd.DataFrame(records)   # date × ticker
-    return signal_df
+    signal = None
+    for f in features:
+        term = float(weights.loc[f]) * feature_signal_wide(feat_df, f, start_date, end_date,
+                                                           standardise=standardise)
+        signal = term if signal is None else signal + term
+    signal = signal.sort_index()
+    signal.index.name = None
+    signal.columns.name = None
+    return signal
 
 
 def main():

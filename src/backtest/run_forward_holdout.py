@@ -177,8 +177,11 @@ def baseline_books(feat_df, panel, sim, start, end) -> dict[str, pd.DataFrame]:
         ("reversal_5d", "ret_5d", -1.0),
     ):
         if feature in feat_df.columns:
+            # Spec v3 books used raw features (spec v4 standardises them);
+            # this runner scores the v3 pre-commitment, so it keeps v3's rule.
             out[name] = books.single_feature_book(
-                feat_df, feature, sign, panel, sim, rebal_freq=5, start=start, end=end
+                feat_df, feature, sign, panel, sim, rebal_freq=5, start=start, end=end,
+                standardise=False,
             )
     return out
 
@@ -273,7 +276,8 @@ def main(argv=None) -> dict:
     sr_star = float(spec["validation"]["economic_threshold"]["sr_star"])
 
     log("\n  building the frozen composite book ...")
-    pnl = books.composite_book(feat_df, w, panel, sim, rebal_freq=5, start=start, end=end)
+    pnl = books.composite_book(feat_df, w, panel, sim, rebal_freq=5, start=start, end=end,
+                               standardise=False)          # v3 rule, see above
     pnl.to_parquet(OUT_PNL)
     result = summarise(pnl, sim, sr_star)
 

@@ -24,28 +24,22 @@ import lightgbm as lgb
 warnings.filterwarnings("ignore")   # suppress all — warnings go to log and obscure progress
 
 from src.features.feature_spec import feature_columns as _feature_columns
+from src.features.xs_standardise import WINSOR_Q, winsorise_zscore_rows
 
 
 # ---------------------------------------------------------------------------
 # Preprocessing
 # ---------------------------------------------------------------------------
 
-def _xs_winsorize_zscore(X: np.ndarray, dates: np.ndarray, q: float = 0.01) -> np.ndarray:
-    """In-place cross-sectional winsorize + z-score per unique date.
+def _xs_winsorize_zscore(X: np.ndarray, dates: np.ndarray, q: float = WINSOR_Q) -> np.ndarray:
+    """Cross-sectional winsorize + z-score per unique date (src.features.xs_standardise).
 
     X: (N, D) float array.  dates: (N,) array of date labels.
     """
     result = X.copy().astype(np.float64)
     for d in np.unique(dates):
         mask = dates == d
-        x = result[mask]                           # (n_tickers, D)
-        lo = np.nanpercentile(x, q * 100, axis=0)
-        hi = np.nanpercentile(x, (1 - q) * 100, axis=0)
-        x = np.clip(x, lo, hi)
-        mu  = np.nanmean(x, axis=0)
-        sig = np.nanstd(x, axis=0)
-        sig[sig < 1e-8] = 1.0                      # avoid division by zero for macro cols
-        result[mask] = (x - mu) / sig
+        result[mask] = winsorise_zscore_rows(result[mask], q)
     return result
 
 

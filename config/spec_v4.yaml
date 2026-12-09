@@ -313,6 +313,33 @@ changes_from_v3:
       p lies at the BHY cutoff, so it is reported with its Monte Carlo
       standard error.
     code: "src/fdr/run_fdr.py (N_BOOTSTRAP); every FDR, placebo, embargo, with-intercept, anatomy and walk-forward selection stage imports it"
+  feature_standardisation_in_signals:
+    what: >
+      Every feature is winsorised at the 1st/99th cross-sectional percentiles
+      and z-scored per date before it enters the composite signal or a
+      single-feature book (src/features/xs_standardise.py, used through
+      generate_signals.feature_signal_wide). The model suite uses the same
+      helper, whose constant-cross-section guard is now relative to the
+      feature's level (sd <= 1e-9 |mean|) instead of an absolute sd < 1e-8.
+    why: >
+      The manuscript states this preprocessing, but in v3 only the models
+      applied it. The composite summed RAW features, so a feature's influence
+      was set by its units: in the v4 deployed composite corr_XLE (cross-
+      sectional sd ~0.24) carried 76% of the signal scale against a nominal
+      38% weight, while vwap_dev and ret_1d (sd ~0.004 and ~0.013) carried
+      about 0.1% each. amihud (sd ~1e-10) never traded as a single-feature book
+      (TA-FDR scored it p = 1 by construction), and inside the models the
+      absolute guard left it centred but unscaled. On the same weights the IS
+      book moves from gross/net Sharpe 0.279/0.157 (raw) to 0.367/0.066.
+    scope: >
+      Composite and single-feature books everywhere (deployed signal, TA-FDR,
+      both PBO selection paths, DSR, holdouts, capacity, ablation, regime,
+      excl-megacap, cross-universe) and the model inputs. IC-based FDR is
+      rank-based and unchanged.
+    v3_forward_result: >
+      run_forward_holdout.py scores the v3 pre-commitment and passes
+      standardise=False, the v3 rule. The v3 result is not re-run.
+    code: "src/features/xs_standardise.py; src/backtest/generate_signals.py (feature_signal_wide, generate_composite_signal); src/backtest/books.py; src/models/model_suite.py"
   fdr_pins: >
     config/expected_fdr_counts.json now pins the v4 counts (taken from a
     standalone run_fdr.py on the rebuilt panel). The v3 counts (Track A 14/13,

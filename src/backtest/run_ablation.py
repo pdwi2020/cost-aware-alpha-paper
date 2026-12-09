@@ -30,6 +30,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.backtest.generate_signals import generate_composite_signal
 from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
 
 FEAT_PATH  = ROOT / "data" / "processed" / "features_all.parquet"
@@ -53,48 +54,6 @@ def sharpe_ann(r):
     s  = np.array(r, dtype=float)
     sd = s.std(ddof=1)
     return float(s.mean() / sd * np.sqrt(252)) if sd > 1e-12 else np.nan
-
-
-def build_signal(feat_df, features, shap_weights, fdr_sign, eq_weight=False):
-    """Build composite signal as weighted sum of features."""
-    # features: list of feature names; shap_weights: dict(feature → weight)
-    # fdr_sign: dict(feature → sign of mean_ic); eq_weight: uniform 1/n
-    sub = feat_df[[*features, "target_track_b"]].copy() if "target_track_b" in feat_df.columns \
-          else feat_df[features].copy()
-    # pivot to (date × ticker)
-    sig = sub.reset_index()
-    dates   = sig.iloc[:, 0] if isinstance(feat_df.index, pd.MultiIndex) else None
-
-    # Work on MultiIndex (ticker, date) DataFrame
-    for f in features:
-        w = (1.0 / len(features)) if eq_weight else float(shap_weights.get(f, 1.0))
-        s = float(fdr_sign.get(f, 1.0))
-        sub[f] = sub[f] * w * s
-
-    # Composite = sum across features per (date, ticker)
-    composite = sub[features].sum(axis=1)
-    composite.name = "signal"
-    return composite
-
-
-def unstack_signal(composite, feat_df):
-    """Unstack MultiIndex composite series to (date × ticker) DataFrame."""
-    # feat_df has MultiIndex (ticker, date) or (date, ticker)
-    if isinstance(feat_df.index, pd.MultiIndex):
-        idx = feat_df.index
-        levels = idx.names
-        if levels[0] != "date":
-            # (ticker, date) → reset and pivot
-            s = composite.copy()
-            s.index = pd.MultiIndex.from_tuples(idx, names=levels)
-            df = s.reset_index()
-            return df.pivot(index=levels[1], columns=levels[0], values="signal")
-        else:
-            s = composite.copy()
-            s.index = pd.MultiIndex.from_tuples(idx, names=levels)
-            df = s.reset_index()
-            return df.pivot(index=levels[0], columns=levels[1], values="signal")
-    raise ValueError("Expected MultiIndex feat_df")
 
 
 def main():
@@ -194,26 +153,11 @@ def main():
             log("  ERROR: no available features!")
             continue
 
-        # Build composite signal
-        if isinstance(oos_feat.index, pd.MultiIndex):
-            lvl_names = oos_feat.index.names
-            date_level_name = next((n for n in lvl_names if "date" in str(n).lower()), lvl_names[0])
-            ticker_level_name = [n for n in lvl_names if n != date_level_name][0]
-        else:
-            raise ValueError("Expected MultiIndex")
-
-        col_sub = oos_feat[available].copy()
-        for f in available:
-            w = (1.0 / len(available)) if eq else float(sw.get(f, 1.0))
-            sign = float(fs.get(f, 1.0))
-            col_sub[f] = col_sub[f] * w * sign
-
-        composite = col_sub.sum(axis=1)
-        composite.name = "signal"
-        df_sig = composite.reset_index()
-        sig_wide = df_sig.pivot(index=date_level_name, columns=ticker_level_name, values="signal")
-        sig_wide.index = pd.to_datetime(sig_wide.index)
-        sig_wide = sig_wide.sort_index()
+        # Build the composite with the deployed rule (features winsorised and
+        # z-scored per date, generate_signals.generate_composite_signal).
+        weights = pd.Series({f: ((1.0 / len(available)) if eq else float(sw.get(f, 1.0)))
+                                * float(fs.get(f, 1.0)) for f in available})
+        sig_wide = generate_composite_signal(oos_feat, weights, OOS_START, OOS_END)
 
         # Align columns
         common_t = [t for t in sig_wide.columns if t in returns.columns]

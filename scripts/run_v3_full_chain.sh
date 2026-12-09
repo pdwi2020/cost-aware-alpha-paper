@@ -115,6 +115,8 @@ stage_script stage_b scripts/run_v3_stage_b.sh
 # exact numbers a reviewer had cited as evidence the old null was invalid,
 # beside a v3 parquet that disagreed with every one of them.
 step tab_ta_fdr 300 python3 -u tools/gen_tab_ta_fdr.py
+# Power and controls for the TA-FDR verdict (Reviewer 5, point 3).
+step ta_fdr_power 3600 python3 -u src/backtest/run_ta_fdr_power.py
 # After TA-FDR: the case study also records the Screen 2 figures from it.
 step feature_anatomy 1800 python3 -u src/fdr/record_feature_anatomy.py
 step fdr_seed_stability 3600 python3 -u src/fdr/record_fdr_seed_stability.py

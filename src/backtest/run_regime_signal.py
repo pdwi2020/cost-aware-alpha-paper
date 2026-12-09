@@ -36,6 +36,7 @@ warnings.filterwarnings("ignore")
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
+from src.backtest.generate_signals import generate_composite_signal
 from src.backtest.portfolio import PortfolioSimulator, build_positions_screen0
 
 FDR_PATH    = ROOT / "data" / "processed" / "fdr_results.parquet"
@@ -86,26 +87,14 @@ def build_signal_matrix(
     start: str,
     end: str,
 ) -> pd.DataFrame:
-    """Weighted composite signal → (date × ticker). Returns empty df if no weights."""
-    if weights.empty:
+    """Weighted composite signal -> (date x ticker). Returns empty df if no weights.
+
+    The deployed composite rule (generate_signals.generate_composite_signal);
+    this module used to carry its own copy of it.
+    """
+    if weights.empty or not [f for f in weights.index if f in feat_df.columns]:
         return pd.DataFrame()
-    features = [f for f in weights.index if f in feat_df.columns]
-    if not features:
-        return pd.DataFrame()
-    dates = feat_df.index.get_level_values("date")
-    mask  = (dates >= pd.Timestamp(start)) & (dates <= pd.Timestamp(end))
-    sub   = feat_df.loc[mask, features]
-    w_sub = weights.loc[features]
-    all_dates   = sub.index.get_level_values("date").unique().sort_values()
-    records = []
-    for d in all_dates:
-        day_data   = sub.xs(d, level="date")
-        row_signal = pd.Series(0.0, index=day_data.index)
-        for feat, w in w_sub.items():
-            col = day_data[feat].fillna(day_data[feat].median())
-            row_signal += w * col
-        records.append(row_signal.rename(d))
-    return pd.DataFrame(records)
+    return generate_composite_signal(feat_df, weights, start, end)
 
 
 def build_returns_vol_adv(ohlcv: pd.DataFrame, tickers: list, start: str, end: str):

@@ -69,6 +69,7 @@ from src.fdr import run_pbo_selection_path as sp
 from src.fdr.bh_correction import benjamini_hochberg, bhy_procedure
 from src.fdr.dsr import deflated_sharpe
 from src.fdr.run_fdr import FDR_Q, stationary_bootstrap_pvalue
+from src.backtest.generate_signals import feature_signal_wide
 from src.fdr.run_pbo_deployed import cscv_pbo, degradation_slope
 
 TRACK = "track_a"
@@ -147,27 +148,10 @@ def year_weights(rule: str, weighting: str, fdr_k: pd.DataFrame,
 
 def build_feature_cube(feat_df: pd.DataFrame, features: list[str],
                        start: str, end: str) -> dict[str, pd.DataFrame]:
-    """Per-feature (date x ticker) frames, median-filled within each date.
-
-    Equivalent to the per-day fill in ``generate_composite_signal``: a name that
-    exists on a date but has a missing value gets that date's cross-sectional
-    median; a name absent from the panel on a date stays NaN; a date on which the
-    whole feature is missing stays NaN (and therefore nulls any composite that
-    uses the feature, exactly as in the deployed code).
-    """
-    dates = feat_df.index.get_level_values("date")
-    mask = (dates >= pd.Timestamp(start)) & (dates <= pd.Timestamp(end))
-    sub = feat_df.loc[mask, features]
-    exists = pd.Series(1.0, index=sub.index).unstack("ticker")
-    cube = {}
-    for f in features:
-        wide = sub[f].unstack("ticker").astype(float)
-        med = wide.median(axis=1)
-        filled = wide.where(wide.notna(), pd.DataFrame(
-            np.broadcast_to(med.to_numpy()[:, None], wide.shape),
-            index=wide.index, columns=wide.columns))
-        cube[f] = filled.where(exists.reindex_like(filled).notna())
-    return cube
+    """Per-feature (date x ticker) signal inputs, exactly as the deployed composite
+    builds them (``generate_signals.feature_signal_wide``: winsorised, z-scored and
+    median-filled per date), so a year's composite is sum_f w_f * cube[f]."""
+    return {f: feature_signal_wide(feat_df, f, start, end) for f in features}
 
 
 def composite_signal(cube: dict[str, pd.DataFrame], weights_by_year: dict[int, pd.Series],

@@ -9,7 +9,7 @@ TA-FDR, PBO, and other backtest scripts use the same book-building contract.
 import numpy as np
 import pandas as pd
 
-from src.backtest.generate_signals import generate_composite_signal
+from src.backtest.generate_signals import feature_signal_wide, generate_composite_signal
 from src.backtest.portfolio import (
     PortfolioSimulator,
     build_positions_screen0,
@@ -39,22 +39,13 @@ def _pivot_feature_signal(
     sign: float,
     start: str,
     end: str,
+    standardise: bool = True,
 ) -> pd.DataFrame:
-    """Build a median-filled date-by-ticker signal for one feature."""
+    """One feature's (date x ticker) signal, signed (see ``feature_signal_wide``)."""
     if feature not in feat_df.columns:
         raise ValueError(f"Feature column {feature!r} not found in feat_df")
-
-    dates = feat_df.index.get_level_values("date")
-    mask = (dates >= pd.Timestamp(start)) & (dates <= pd.Timestamp(end))
-    signal = feat_df.loc[mask, feature].unstack(level="ticker")
-
-    values = signal.to_numpy(dtype=float, copy=True)
-    row_medians = np.nanmedian(values, axis=1, keepdims=True)
-    missing = np.isnan(values)
-    values[missing] = np.broadcast_to(row_medians, values.shape)[missing]
-
-    filled = pd.DataFrame(values, index=signal.index, columns=signal.columns)
-    return (sign * filled).dropna(how="all")
+    wide = feature_signal_wide(feat_df, feature, start, end, standardise=standardise)
+    return (sign * wide).dropna(how="all")
 
 
 def _run_book_pipeline(
@@ -109,9 +100,15 @@ def single_feature_book(
     rebal_freq: int = 5,
     start: str = "2013-01-01",
     end: str = "2021-12-31",
+    standardise: bool = True,
 ) -> pd.DataFrame:
-    """Build one single-feature long-short book's daily P&L."""
-    raw_signal = _pivot_feature_signal(feat_df, feature, sign, start, end)
+    """Build one single-feature long-short book's daily P&L.
+
+    ``standardise=False`` rebuilds the v3 (raw-feature) book; see
+    ``generate_signals.feature_signal_wide``.
+    """
+    raw_signal = _pivot_feature_signal(feat_df, feature, sign, start, end,
+                                       standardise=standardise)
     return _run_book_pipeline(
         raw_signal,
         feat_df,
@@ -133,14 +130,17 @@ def composite_book(
     end: str = "2021-12-31",
     spread_bps_matrix: pd.DataFrame | None = None,
     borrow_bps_matrix: pd.DataFrame | None = None,
+    standardise: bool = True,
 ) -> pd.DataFrame:
     """Build one composite-alpha long-short book's daily P&L.
 
     ``spread_bps_matrix`` and ``borrow_bps_matrix`` accept per-stock-day costs
     (see ``src.backtest.cost_calibration``); omit them to use the simulator's
-    scalar half-spread and borrow fee.
+    scalar half-spread and borrow fee. ``standardise=False`` rebuilds the v3
+    (raw-feature) composite.
     """
-    raw_signal = generate_composite_signal(feat_df, weights, start, end)
+    raw_signal = generate_composite_signal(feat_df, weights, start, end,
+                                           standardise=standardise)
     return _run_book_pipeline(
         raw_signal,
         feat_df,
