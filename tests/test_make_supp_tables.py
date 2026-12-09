@@ -132,3 +132,38 @@ def test_cost_sweep_bolds_base_cell_and_summarises_from_data():
     assert r"$\mathbf{+0.040}$" in tex          # h=3, eta=0.10, weekly
     assert "The 6 cells range from $-0.100$ to $+0.130$, and 4 are positive" in tex
     assert tex.count(r"\mathbf") == 1
+
+
+def _pbo_variant(name, pbo, slope, sr, dsr, T, n_configs=54):
+    return {"variant": name, "n_configs": n_configs, "n_paths": 12870, "pbo": pbo,
+            "degradation_slope": slope,
+            "deployed_dsr": {"dsr": dsr, "sr_ann": sr, "T": T}}
+
+
+def test_pbo_variants_table_rows_in_order_with_thousands_braces():
+    from src.diagnostics.make_supp_tables import pbo_variants_table
+    path = {"n_blocks": 16,
+            "variants": [_pbo_variant("selection_path_54", 0.341, -0.726, -0.048, 0.007, 2267),
+                         _pbo_variant("selection_path_plus_costs", 0.199, -0.735, -0.048,
+                                      0.002, 2267, 162)]}
+    wf = {"variants": [_pbo_variant("fullis_2013_2021", 0.341, -0.726, -0.048, 0.007, 2267),
+                       _pbo_variant("fullis_2014_2021", 0.282, -0.625, -0.086, 0.005, 2015),
+                       _pbo_variant("selection_path_54_wf", 0.494, -0.693, -0.295, 0.001, 2015)]}
+    tex = pbo_variants_table(path, wf)
+    rows = [l for l in tex.splitlines() if l.endswith("\\\\") and "&" in l][1:]
+    assert len(rows) == 4
+    assert rows[0].startswith(
+        "Full-window selection, 2013--2021 & full IS window & 2{,}267 & 54 & 0.341")
+    assert rows[1].split(" & ")[3] == "162"
+    assert rows[3].startswith("Walk-forward selection, 2014--2021 & prior years only & 2{,}015")
+    assert "$-0.295$" in rows[3]
+    assert r"$\binom{16}{8}=12{,}870$ splits of 16" in tex
+
+
+def test_pbo_variants_table_rejects_a_missing_variant():
+    import pytest
+    from src.diagnostics.make_supp_tables import pbo_variants_table
+    path = {"n_blocks": 16,
+            "variants": [_pbo_variant("selection_path_54", 0.3, -0.7, 0.0, 0.0, 10)]}
+    with pytest.raises(KeyError):
+        pbo_variants_table(path, {"variants": []})

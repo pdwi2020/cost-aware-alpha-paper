@@ -350,6 +350,10 @@ def main(argv=None) -> dict:
             d = v["deployed_dsr"]
             manifest.record(f"{ns}.deployed_dsr", d["dsr"], stage="pbo", track="A",
                             meta={"sr_ann": d["sr_ann"], "T": d["T"], "n_trials": v["n_configs"]})
+            # The deployed configuration's own net Sharpe over the variant's days
+            # (bh/shap/weekly), which the paper quotes beside the PBO.
+            manifest.record(f"{ns}.deployed_net_sharpe", d["sr_ann"], stage="pbo", track="A",
+                            meta={"T": d["T"], "deployed": "bh/shap/5d"})
     log(f"\nTotal elapsed: {time.time() - t0:.0f}s")
     return payload
 

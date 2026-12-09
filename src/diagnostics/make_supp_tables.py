@@ -7,6 +7,7 @@ Writes three files into paper/ (does not edit main.tex or supplementary.tex):
   paper/tab_fdr_selected.tex  the BH rejections of each track, for the main text.
   paper/tab_ic_summary.tex     each model's mean walk-forward IC, for the main text.
   paper/tab_cost_sweep.tex     Track A IS net Sharpe on the weekly slice of the cost grid.
+  paper/tab_pbo_variants.tex   CSCV PBO of the deployed selection path, every variant.
   paper/tab_ic_matrix.tex  per-fold out-of-sample IC of each model, both tracks.
 
 Every count, parameter and threshold in the captions is read from the results
@@ -16,6 +17,7 @@ Run:
   python3 -u src/diagnostics/make_supp_tables.py
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -262,6 +264,57 @@ def cost_sweep_table(sens: pd.DataFrame) -> str:
     return "\n".join(lines) + "\n"
 
 
+# (variant key, source file, label, where the selection is estimated)
+PBO_VARIANTS = (
+    ("selection_path_54", "path", r"Full-window selection, 2013--2021", "full IS window"),
+    ("selection_path_plus_costs", "path", r"\quad and the cost model searched", "full IS window"),
+    ("fullis_2014_2021", "wf", r"Full-window selection, 2014--2021", "full IS window"),
+    ("selection_path_54_wf", "wf", r"Walk-forward selection, 2014--2021", "prior years only"),
+)
+
+
+def pbo_variants_table(path_summary: dict, wf_summary: dict) -> str:
+    """One row per CSCV-PBO variant of the deployed selection path."""
+    found = {"path": {v["variant"]: v for v in path_summary["variants"]},
+             "wf": {v["variant"]: v for v in wf_summary["variants"]}}
+    n_paths = {v["n_paths"] for src in found.values() for v in src.values()}
+    if len(n_paths) != 1:
+        raise ValueError(f"variants disagree on the number of CSCV paths: {n_paths}")
+    n_blocks = int(path_summary["n_blocks"])
+    lines = [
+        HEADER,
+        r"\begin{table}[t]",
+        r"\centering",
+        r"\caption{CSCV probability of backtest overfitting for the deployed Track~A "
+        rf"selection path ($\binom{{{n_blocks}}}{{{n_blocks // 2}}}="
+        + f"{n_paths.pop():,}".replace(",", "{,}")
+        + rf"$ splits of {n_blocks} in-sample blocks). The candidate set is the selection path "
+        r"(selection rule $\times$ weighting $\times$ rebalancing frequency); the "
+        r"deployed configuration is BH selection, SHAP weights, weekly rebalancing. "
+        r"PBO $=0.5$ is the no-skill value. The last two columns describe the deployed "
+        r"configuration over the variant's days.}",
+        r"\label{tab:pbo_variants}",
+        r"\small",
+        r"\begin{tabular}{llrrrrrr}",
+        r"\toprule",
+        r"Variant & Selection from & Days & Configs & PBO & Slope & Net SR & DSR \\",
+        r"\midrule",
+    ]
+    for key, src, label, where in PBO_VARIANTS:
+        v = found[src].get(key)
+        if v is None:
+            raise KeyError(f"PBO variant {key!r} missing from the {src} summary")
+        d = v["deployed_dsr"]
+        days = f"{int(d['T']):,}".replace(",", "{,}")
+        lines.append(
+            f"{label} & {where} & {days} & {int(v['n_configs'])} & "
+            f"{v['pbo']:.3f} & ${v['degradation_slope']:+.2f}$ & "
+            f"${d['sr_ann']:+.3f}$ & {d['dsr']:.3f} \\\\"
+        )
+    lines += [r"\bottomrule", r"\end{tabular}", r"\end{table}"]
+    return "\n".join(lines) + "\n"
+
+
 def ic_matrix(ic: pd.DataFrame, min_history: int, shrinkage: float) -> str:
     missing = [c for c in MODELS + ["fold", "track"] if c not in ic.columns]
     if missing:
@@ -318,6 +371,11 @@ def main() -> None:
     mlp = pd.read_parquet(DATA / "mlp_ic_by_fold.parquet")
     (PAPER / "tab_ic_summary.tex").write_text(ic_summary_table(ic, mlp))
     print("Wrote paper/tab_ic_summary.tex")
+    staging = ROOT / "results" / "staging"
+    (PAPER / "tab_pbo_variants.tex").write_text(pbo_variants_table(
+        json.loads((staging / "pbo_selection_path.json").read_text()),
+        json.loads((staging / "pbo_selection_path_wf.json").read_text())))
+    print("Wrote paper/tab_pbo_variants.tex")
     sens = pd.read_parquet(DATA / "sensitivity_3d.parquet")
     (PAPER / "tab_cost_sweep.tex").write_text(cost_sweep_table(sens))
     print("Wrote paper/tab_cost_sweep.tex")

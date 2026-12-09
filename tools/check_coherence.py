@@ -238,15 +238,6 @@ SCALAR_ASSERTIONS = [
     ("Locked OOS 2025 CI upper",
      "window.locked_oos_2025.track_a.net_sharpe_ci95_hi", None,
      r"The 95\\% interval runs from~\$-[0-9.]+\$\s*\n?to~\$\+([0-9.]+)\$", 2),
-    ("Selection-path PBO",
-     "pbo_selection_path.track_a.selection_path_54.pbo", None,
-     r"A PBO of \$([0-9.]+)\$ sits", 3),
-    ("Selection-path PBO (results section)",
-     "pbo_selection_path.track_a.selection_path_54.pbo", None,
-     r"\\PBO = \\mathbf\{([0-9.]+)\}\$: the IS-best", 3),
-    ("Deployed DSR",
-     "pbo_selection_path.track_a.selection_path_54.deployed_dsr", None,
-     r"Deflated Sharpe Ratio of~\$([0-9.]+)\$ at the", 3),
     ("Ex-mega-cap exploratory net Sharpe",
      "battery.excl_megacap.track_a.oos_net_sharpe", None,
      r"ex-mega-cap~\$(-[0-9.]+)\$,\s*\n?mega-cap-only", 3),
@@ -306,6 +297,75 @@ SCALAR_ASSERTIONS = [
      "fdr.track_b.n_selected_bhy", None,
      r"\\quad under BHY \(dependence-robust\)       & [0-9]+ & ([0-9]+)", 0),
 ]
+
+
+# Headline numbers the manuscript prints through a macro rather than as text.
+# (label, macro used in the text, manifest key it must resolve to). The alias may
+# go through paper/caval_macros.tex; the generated macro must hold the manifest's
+# current value, formatted as tools/regenerate_numbers.py formats it.
+MACRO_BINDINGS = (
+    ("Walk-forward PBO (headline)", "PboWf",
+     "pbo_selection_path.track_a.selection_path_54_wf.pbo"),
+    ("Full-window PBO, 2013-2021", "PboFullWin",
+     "pbo_selection_path.track_a.selection_path_54.pbo"),
+    ("Full-window PBO, 2014-2021", "PboLike",
+     "pbo_selection_path.track_a.fullis_2014_2021.pbo"),
+    ("Cost-searched PBO", "PboPlusCosts",
+     "pbo_selection_path.track_a.selection_path_plus_costs.pbo"),
+    ("Deployed DSR at N=54", "DsrTableTrackANFiveFourDsr", "dsr_table.track_a.n54.dsr"),
+    ("IS net Sharpe (weekly)", "ISnet", "backtest.track_a.is_net_sharpe_weekly"),
+    ("Worked-example feature", "ExFeature", "anatomy.track_a.example_feature"),
+)
+
+_DEF = re.compile(r"\\(?:new|renew|provide)command\{\\([A-Za-z]+)\}\{(.*)\}\s*$")
+
+
+def _definitions(text: str) -> dict[str, str]:
+    """Macro name -> body of its LAST one-line definition in ``text``."""
+    defs: dict[str, str] = {}
+    for line in text.splitlines():
+        m = _DEF.match(line.strip())
+        if m:
+            defs[m.group(1)] = m.group(2)
+    return defs
+
+
+def check_macro_bindings(tex_text: str, alias_text: str, generated_text: str,
+                         manifest: dict) -> list[tuple[str, str, str]]:
+    """Each bound macro is used, resolves to its manifest key, and is current."""
+    sys.path.insert(0, str(ROOT))
+    from tools.regenerate_numbers import format_value, sanitise_key
+
+    aliases, generated = _definitions(alias_text), _definitions(generated_text)
+    results: list[tuple[str, str, str]] = []
+    for label, macro, key in MACRO_BINDINGS:
+        if not re.search(r"\\" + macro + r"(?![A-Za-z])", tex_text):
+            results.append((label, "WARN", f"\\{macro} is not used in the manuscript"))
+            continue
+        name, seen = macro, set()
+        while name in aliases and name not in seen:
+            seen.add(name)
+            target = re.fullmatch(r"\\([A-Za-z]+)", aliases[name].strip())
+            if not target:
+                break
+            name = target.group(1)
+        want = sanitise_key(key)
+        if name != want:
+            results.append((label, "FAIL", f"\\{macro} resolves to \\{name}, not \\{want} ({key})"))
+            continue
+        entry = manifest.get(key)
+        if entry is None:
+            results.append((label, "WARN", f"manifest key '{key}' absent"))
+            continue
+        value = entry.get("value") if isinstance(entry, dict) else entry
+        expected = format_value(value, key)
+        shown = generated.get(want)
+        if shown != expected:
+            results.append((label, "FAIL", f"generated \\{want} is {shown!r}, manifest gives "
+                                           f"{expected!r}; re-run tools/regenerate_numbers.py"))
+        else:
+            results.append((label, "PASS", f"\\{macro} -> {key} = {expected}"))
+    return results
 
 
 def check_scalar_assertions(
@@ -566,6 +626,11 @@ def main() -> int:
     tex_text = read_tex_with_inputs(args.tex)
     assertions = (check_headline_assertions(tex_text, manifest_raw)
                   + check_scalar_assertions(tex_text, manifest_raw)
+                  + check_macro_bindings(
+                      tex_text,
+                      (args.tex.parent / "caval_macros.tex").read_text(),
+                      (args.tex.parent / "generated_numbers.tex").read_text(),
+                      manifest_raw)
                   + check_ta_fdr_table(tex_text, manifest_raw)
                   + check_generated_freshness(args.tex, args.manifest))
     n_fail = sum(1 for _, s, _ in assertions if s == "FAIL")
