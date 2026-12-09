@@ -54,3 +54,27 @@ def test_trade_days_only_with_turnover():
     m = window_risk_metrics(net, _series([0.5, 0.0, 0.2, 0.0]))
     assert m["n_trade_days"] == 2
     assert "n_trade_days" not in window_risk_metrics(net)
+
+
+def test_forward_positioned_window_ends_at_last_held_day():
+    from record_synthesis import forward_positioned_metrics
+
+    idx = pd.bdate_range("2025-12-24", periods=10)
+    gross = [0.0, 0.01, -0.02, 0.015, 0.005, 0.0, 0.0, 0.0, 0.0, 0.0]
+    cost = [0.0, 0.001, 0.0, 0.0, 0.0, 0.001, 0.0, 0.0, 0.0, 0.0]
+    pnl = pd.DataFrame({"gross_pnl": gross, "net_pnl": np.subtract(gross, cost)}, index=idx)
+    m = forward_positioned_metrics(pnl)
+    assert m["n_days"] == 5
+    assert m["window"] == f"{idx[0].date()}..{idx[4].date()}"
+    sub = pnl["net_pnl"].iloc[:5]
+    assert m["net_sharpe"] == pytest.approx(sub.mean() / sub.std(ddof=1) * np.sqrt(252))
+    assert m["min_detectable_sharpe"] > 0
+
+
+def test_forward_positioned_requires_a_position():
+    from record_synthesis import forward_positioned_metrics
+
+    flat = pd.DataFrame({"gross_pnl": [0.0, 0.0], "net_pnl": [0.0, 0.0]},
+                        index=pd.bdate_range("2026-01-02", periods=2))
+    with pytest.raises(ValueError):
+        forward_positioned_metrics(flat)

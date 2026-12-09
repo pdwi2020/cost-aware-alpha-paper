@@ -450,6 +450,46 @@ def record_window_risk() -> None:
     print(f"  window drawdown/Calmar/hit-rate recorded: {written} key(s)")
 
 
+def forward_positioned_metrics(pnl: pd.DataFrame) -> dict:
+    """The forward touch restricted to the days on which its book held positions.
+
+    The touch ran on a panel whose Screen 0 admitted no name after 2025-12-31
+    (spec_v4 changes_from_v3.screen0_daily_membership): the book closed out on
+    the first trading day of 2026 and stayed flat. The positioned sub-window runs
+    from the first day of the window to the last day with non-zero gross P&L.
+    """
+    from src.backtest.oos_inference import mds_ann, sharpe_ann
+
+    held = pnl.index[pnl["gross_pnl"].to_numpy(dtype=float) != 0]
+    if held.empty:
+        raise ValueError("the forward P&L has no day with a position")
+    sub = pnl.loc[: held.max()]
+    return {
+        "n_days": int(len(sub)),
+        "net_sharpe": sharpe_ann(sub["net_pnl"].to_numpy(dtype=float)),
+        "gross_sharpe": sharpe_ann(sub["gross_pnl"].to_numpy(dtype=float)),
+        "min_detectable_sharpe": mds_ann(len(sub)),
+        "window": f"{sub.index.min().date()}..{sub.index.max().date()}",
+    }
+
+
+def record_forward_positioned() -> None:
+    """Secondary statistics of the pre-committed touch over its positioned days."""
+    path = PROC / "forward_pnl_track_a.parquet"
+    if not path.exists():
+        print("  (skipped) forward_pnl_track_a.parquet absent")
+        return
+    m = forward_positioned_metrics(pd.read_parquet(path))
+    meta = {"source": path.name, "window": m.pop("window"),
+            "note": "secondary; the pre-committed result is the full window"}
+    for name, value in m.items():
+        manifest.record(f"forward.track_a.positioned.{name}",
+                        value if name == "n_days" else round(float(value), 4),
+                        stage="forward", track="A", meta=meta)
+    print(f"  forward positioned days {meta['window']}: {m['n_days']} days, "
+          f"net {m['net_sharpe']:+.4f}, MDS {m['min_detectable_sharpe']:.2f}")
+
+
 def main() -> int:
     print("=== recording walk-forward IC ===")
     record_walk_forward_ic()
@@ -461,6 +501,7 @@ def main() -> int:
     record_forward_holdout()
     record_window_net_annual()
     record_window_risk()
+    record_forward_positioned()
     print("=== recording baselines ===")
     record_baselines()
     print("=== recording synthesis ===")
