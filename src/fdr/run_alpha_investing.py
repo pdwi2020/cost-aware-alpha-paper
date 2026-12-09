@@ -31,7 +31,11 @@ ADDED_INTERACTIONS, which is fixed before any data is seen.
 Outputs
 -------
 data/processed/online_fdr.parquet
-    Columns: track, feature, boot_p, lord_alpha_j, lord_rejected, order_idx
+    Columns: track, p_source, feature, order_idx, p_value, lord_alpha_j,
+    lord_rejected. ``p_source`` is ``ic_boot`` (the discovery screen's
+    bootstrap p-values, fdr_results.parquet) or ``ta_fdr_net`` (TA-FDR's
+    net-of-cost p-values, ta_fdr_v3.parquet), so the same online procedure
+    cross-checks both screens.
 """
 
 from __future__ import annotations
@@ -51,6 +55,11 @@ import src.manifest as manifest
 
 DATA = ROOT / "data" / "processed"
 OUT  = DATA / "online_fdr.parquet"
+P_SOURCES = {
+    # source tag: (input file, p-value column)
+    "ic_boot": ("fdr_results.parquet", "boot_p"),
+    "ta_fdr_net": ("ta_fdr_v3.parquet", "p_net"),
+}
 
 # Pre-registered feature order (spec-fixed; must not be changed after registration).
 _PREREGISTERED_ORDER: list[str] = KEPT_FEATURES + ADDED_INTERACTIONS
@@ -187,54 +196,14 @@ def main() -> None:
         "      LORD++ is the online complement with a proven mFDR/FDR guarantee.\n"
     )
 
-    fdr = pd.read_parquet(DATA / "fdr_results.parquet")
-
-    # Validate required columns
-    required = {"track", "feature", "boot_p"}
-    missing = required - set(fdr.columns)
-    if missing:
-        raise ValueError(
-            f"fdr_results.parquet is missing columns: {missing}. "
-            "Run the R3 FDR pipeline first."
-        )
-
     all_results: list[pd.DataFrame] = []
-
-    for track in sorted(fdr["track"].unique()):
-        sub = fdr[fdr["track"] == track].copy()
-        features = sub["feature"].tolist()
-
-        # Sort into pre-registered canonical order (data-independent)
-        ordered_features = _preregistered_order_for(features)
-        order_map = {f: i for i, f in enumerate(ordered_features)}
-        sub = sub.copy()
-        sub["order_idx"] = sub["feature"].map(order_map)
-        sub = sub.sort_values("order_idx").reset_index(drop=True)
-
-        p_vals = sub["boot_p"].tolist()
-        rejected_flags = lord_plus_plus(p_vals, alpha=0.10)
-
-        sub["lord_alpha_j"] = _compute_alpha_sequence(p_vals, alpha=0.10)
-        sub["lord_rejected"] = rejected_flags
-        sub["track"] = track
-
-        n_selected = int(sum(rejected_flags))
-        print(
-            f"  {track}: {n_selected}/{len(features)} selected by LORD++ "
-            f"(vs BH primary: {int(sub['bh_rejected'].sum()) if 'bh_rejected' in sub.columns else '?'})"
-        )
-
-        # Record to manifest
-        manifest.record(
-            key=f"online_fdr.{track}.n_selected",
-            value=n_selected,
-            stage="online_fdr",
-            track=track,
-            meta={"procedure": "LORD++", "alpha": 0.10, "order": "pre_registered_feature_spec"},
-        )
-
-        all_results.append(sub[["track", "feature", "order_idx", "boot_p",
-                                 "lord_alpha_j", "lord_rejected"]])
+    for source, (filename, p_col) in P_SOURCES.items():
+        table = pd.read_parquet(DATA / filename)
+        missing = {"track", "feature", p_col} - set(table.columns)
+        if missing:
+            raise ValueError(f"{filename} is missing columns: {missing}")
+        for track in sorted(table["track"].unique()):
+            all_results.append(_run_lord(table[table["track"] == track], track, source, p_col))
 
     out = pd.concat(all_results, ignore_index=True)
     out.to_parquet(OUT, index=False)
@@ -244,6 +213,31 @@ def main() -> None:
         "The PRIMARY inference is BH/BHY on calibrated bootstrap p-values.\n"
         "Do not overclaim LORD++ as a standalone confirmatory result."
     )
+
+
+def _run_lord(sub: pd.DataFrame, track: str, source: str, p_col: str) -> pd.DataFrame:
+    """LORD++ over one track's p-values in the pre-registered feature order."""
+    order_map = {f: i for i, f in enumerate(_preregistered_order_for(sub["feature"].tolist()))}
+    sub = (sub.assign(order_idx=sub["feature"].map(order_map))
+              .sort_values("order_idx").reset_index(drop=True))
+    p_vals = sub[p_col].astype(float).tolist()
+    rejected = lord_plus_plus(p_vals, alpha=0.10)
+    n_selected = int(sum(rejected))
+    print(f"  {track} [{source}]: {n_selected}/{len(sub)} selected by LORD++")
+    # The discovery-screen key keeps its original name; the TA-FDR one is new.
+    key = (f"online_fdr.{track}.n_selected" if source == "ic_boot"
+           else f"online_fdr.{track}.{source}.n_selected")
+    manifest.record(
+        key=key, value=n_selected, stage="online_fdr", track=track,
+        meta={"procedure": "LORD++", "alpha": 0.10, "p_source": source,
+              "order": "pre_registered_feature_spec"},
+    )
+    return pd.DataFrame({
+        "track": track, "p_source": source, "feature": sub["feature"],
+        "order_idx": sub["order_idx"], "p_value": p_vals,
+        "lord_alpha_j": _compute_alpha_sequence(p_vals, alpha=0.10),
+        "lord_rejected": rejected,
+    })
 
 
 def _compute_alpha_sequence(p_values: list[float], alpha: float = 0.10) -> list[float]:
