@@ -146,6 +146,15 @@ def format_value(value, key: str = "") -> str:
         if any(t in k for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
             return f"{value:+.3f}"
 
+        # Impact coefficients as written in the grid (0.05, 0.142, 1.00).
+        if last == "eta" or last.startswith("eta_"):
+            s = f"{value:.3f}".rstrip("0")
+            return s if len(s.split(".")[1]) >= 2 else f"{value:.2f}"
+
+        # Estimated half-spread quantiles: one decimal at every magnitude.
+        if k.startswith("costs.spread."):
+            return f"{value:.1f}"
+
         # Costs in basis points: whole bps once they are large, else two decimals.
         if "bps" in last:
             return f"{value:.0f}" if abs(value) >= 10 else f"{value:.2f}"

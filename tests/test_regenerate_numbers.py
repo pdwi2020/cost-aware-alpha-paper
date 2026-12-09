@@ -204,3 +204,13 @@ def test_bps_and_turnover_precision():
     assert format_value(52.6629, "backtest.track_a.is_annual_turnover_weekly") == "52.7"
     # a Sharpe key that merely mentions turnover elsewhere keeps the Sharpe rule
     assert format_value(0.0683, "backtest.track_a.capacity.aum_100M.net_sharpe") == "+0.068"
+
+
+def test_cost_scenario_keys():
+    assert format_value(0.142, "costs.calibrated.eta") == "0.142"
+    assert format_value(1.0, "costs.impact_grid.eta_max") == "1.00"
+    assert format_value(0.1, "costs.optimistic.eta") == "0.10"
+    assert format_value(10.7134, "costs.spread.abdi_ranaldo.median_bps") == "10.7"
+    assert format_value(0.5, "costs.spread.abdi_ranaldo.p25_bps") == "0.5"
+    assert format_value(4.6859, "costs.calibrated.mean_cost_bps") == "4.69"
+    assert format_value(-1.2784, "costs.calibrated.net_sharpe_ci95_lo") == "-1.278"
