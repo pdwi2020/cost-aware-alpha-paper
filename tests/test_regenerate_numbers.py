@@ -174,3 +174,8 @@ class TestCountsStoredAsFloats:
     ])
     def test_everything_else_keeps_its_format(self, key, value, expected):
         assert format_value(value, key) == expected
+
+
+def test_min_detectable_sharpe_is_unsigned():
+    assert format_value(3.4415, "forward.track_a.min_detectable_sharpe") == "3.44"
+    assert format_value(-0.2044, "forward.track_a.net_sharpe") == "-0.204"

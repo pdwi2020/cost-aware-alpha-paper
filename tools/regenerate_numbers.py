@@ -123,6 +123,10 @@ def format_value(value, key: str = "") -> str:
                 return "< 0.001"
             return f"{value:.3f}"
 
+        # A minimum detectable Sharpe is a magnitude, so it carries no sign.
+        if "min_detectable" in k:
+            return f"{value:.2f}"
+
         # Sharpe ratios and returns: sign matters, three decimals is plenty.
         if any(t in k for t in ("sharpe", "_sr", "sr_", "alpha", "ic_bar", "slope")):
             return f"{value:+.3f}"
