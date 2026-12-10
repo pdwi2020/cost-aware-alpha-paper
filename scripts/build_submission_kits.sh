@@ -120,9 +120,13 @@ done
 # Elsevier: 3 to 5 highlights of at most 85 characters, in an editable file.
 python3 - "$BUILD/highlights.pdf" "$WORK/highlights.md" <<'PY' || fail "highlights"
 import re, subprocess, sys
+layout = subprocess.run(["pdftotext", "-layout", sys.argv[1], "-"], capture_output=True, text=True, check=True).stdout
+# pdftotext drops a hyphen at a line end, so a highlight that breaks there
+# would reach the .docx misspelt; highlights.tex forbids such breaks.
+if any(line.rstrip().endswith("-") for line in layout.splitlines()):
+    raise SystemExit("a highlight breaks at a hyphen; its text would be extracted wrongly")
 text = subprocess.run(["pdftotext", sys.argv[1], "-"], capture_output=True, text=True, check=True).stdout
 items = [re.sub(r"\s+", " ", i).strip() for i in text.split("\u2022")[1:]]
-items = [re.sub(r"(\w)- (\w)", r"\1-\2", i) for i in items]   # undo line-break hyphenation
 bad = [i for i in items if len(i) > 85]
 if not 3 <= len(items) <= 5 or bad:
     raise SystemExit(f"{len(items)} highlights; over 85 characters: {bad}")
