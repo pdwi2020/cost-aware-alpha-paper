@@ -188,6 +188,15 @@ def format_value(value, key: str = "") -> str:
         if last.startswith("se_"):
             return f"{value:.3f}"
 
+        # t-statistics of the worked example (-6.40), Kendall's tau between
+        # strategy rankings (0.571) and detection power (0.132).
+        if last in ("naive_t", "hac_t", "boot_implied_t"):
+            return f"{value:+.2f}"
+        if last == "kendall_tau_mean":
+            return f"{value:.3f}"
+        if last.startswith("power_"):
+            return f"{value:.3f}"
+
         # A leave-one-group-out contribution is a difference of Sharpe ratios.
         if last == "logo_contribution":
             return f"{value:+.3f}"

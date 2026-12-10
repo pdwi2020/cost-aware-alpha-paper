@@ -62,6 +62,12 @@ class TestFormatting:
         assert format_value(0.18812, "synthesis.track_a.is_net_sharpe") == "+0.188"
         assert format_value(-0.607, "synthesis.track_a.exploratory_net_sharpe") == "-0.607"
 
+    def test_t_statistics_tau_and_power_are_short(self):
+        assert format_value(-6.40429, "anatomy.vol_21d.track_a.naive_t") == "-6.40"
+        assert format_value(-3.3191, "anatomy.vol_21d.track_a.hac_t") == "-3.32"
+        assert format_value(0.571428, "wfopt.w1m.kendall_tau_mean") == "0.571"
+        assert format_value(0.132, "tafdr_power.track_a.k1.s0p5.power_bh") == "0.132"
+
     def test_tiny_p_values_collapse(self):
         assert format_value(0.0000004, "fdr.track_a.p_value") == "< 0.001"
         assert format_value(0.615, "synthesis.track_a.locked_oos_pvalue") == "0.615"
