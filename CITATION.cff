@@ -17,14 +17,20 @@ authors:
     email: lramanathan@vit.ac.in
     orcid: 'https://orcid.org/0000-0002-1532-5495'
 repository-code: 'https://github.com/pdwi2020/cost-aware-alpha-paper'
+version: v2026.12.10
+date-released: '2026-12-10'
 abstract: >-
-  CAVAL is a modular expert-system pipeline that admits an equity
-  long-short signal only if it clears a data-integrity pre-screen
-  (Screen 0) and four sequential validation screens: Benjamini-Hochberg
-  false-discovery-rate control, a permutation-calibrated Tradable-Alpha
-  FDR test, an Alpha Robustness Volume cost-robustness metric, and a
-  single-touch locked out-of-sample evaluation with PBO/CSCV and
-  Deflated-Sharpe-Ratio guards and conformal calibration.
+  CAVAL admits a long-short equity signal only if it clears a data-
+  integrity screen (daily point-in-time index membership, lagged price
+  and liquidity floors) and four validation screens fixed in advance:
+  Benjamini-Hochberg and Benjamini-Yekutieli FDR control on daily
+  cross-sectional information coefficients; TA-FDR, a tradability test
+  on net-of-cost P&L with a joint stationary block bootstrap as the
+  null; cost robustness across estimated spreads, tiered borrow fees
+  and impact coefficients; and out-of-sample validation on re-used
+  validation windows and one test window scored once, with PBO-CSCV
+  and Deflated Sharpe Ratio guards. Applied to the daily point-in-time
+  S&P 500 (2010-2026).
 keywords:
   - algorithmic trading
   - false discovery rate

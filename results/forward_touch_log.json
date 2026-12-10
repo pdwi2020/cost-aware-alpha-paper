@@ -1,0 +1,16 @@
+[
+  {
+    "spec_blob": "a36ad8991182e97bafd7a25e48d98588f35308cc",
+    "track": "track_a",
+    "window": "2025-08-01..2026-03-31",
+    "scored_at_utc": "2026-09-17T04:55:32.648065+00:00",
+    "reevaluation_reason": null
+  },
+  {
+    "spec_blob": "a36ad8991182e97bafd7a25e48d98588f35308cc",
+    "track": "track_a",
+    "window": "2025-08-01..2026-03-31",
+    "scored_at_utc": "2026-09-17T08:39:20.712366+00:00",
+    "reevaluation_reason": "First touch was scored against an incomplete ETF panel: corr_SPY/QQQ/XLK/XLY were sourced from the 1-minute store, whose ETF history ends 2025-07-31, so the weighted composite was undefined on 166 of 167 days and the book held day-one positions frozen (161 zero-turnover days). That run is void. The corr_* features now take official closes from the daily panel, which also removes a post-market-print basis error (mean 11.9 bps, max 70.5 bps vs the official close). Re-scored on the corrected panel."
+  }
+]
