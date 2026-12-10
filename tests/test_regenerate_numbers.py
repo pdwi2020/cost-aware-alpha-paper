@@ -68,6 +68,14 @@ class TestFormatting:
         assert format_value(0.571428, "wfopt.w1m.kendall_tau_mean") == "0.571"
         assert format_value(0.132, "tafdr_power.track_a.k1.s0p5.power_bh") == "0.132"
 
+    def test_panel_validation_correlations(self):
+        assert format_value(0.999494, "validation.panel.yfinance.corr_median") == "0.9995"
+        assert format_value(0.995043, "validation.panel.yfinance.corr_p05") == "0.995"
+        assert format_value(0.494507, "validation.panel.yfinance.worst_1_corr") == "0.49"
+        assert format_value(0.325104, "validation.panel.minute.corr_median") == "0.33"
+        assert format_value(-82.07, "validation.panel.yfinance.worst_1_ours_pct") == "-82"
+        assert format_value(61.2, "validation.panel.yfinance.worst_2_theirs_pct") == "+61"
+
     def test_tiny_p_values_collapse(self):
         assert format_value(0.0000004, "fdr.track_a.p_value") == "< 0.001"
         assert format_value(0.615, "synthesis.track_a.locked_oos_pvalue") == "0.615"

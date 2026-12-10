@@ -112,7 +112,8 @@ TYPED_OK_MAIN: TypedOk = [
      "MACD settings and momentum lags of the technical baselines"),
     (r"\(132, 66 and 22 out-of-sample", {"132", "66", "22"},
      "walk-forward windows: 132 months / W for W = 1, 2, 6"),
-    (r"\\pm ?50\\%|>\\!50\\%", {"50"}, "Screen 0 winsorisation bound"),
+    (r"\\pm ?50\\%|>\\!50\\%|return at 50\\%", {"50"}, "Screen 0 winsorisation bound"),
+    (r"\(\$M=162\$\)", {"162"}, "PBO configurations with the cost model searched: 54 x 3"),
     (r"minimum of 50 boosting iterations", {"50"}, "LightGBM early-stopping floor"),
     (r"reaches 50\\% power", {"50"}, "power level quoted from the power study"),
     (r"\(the base case\), \$0\.142\$|to \$1\.00\$, the range of square-root"

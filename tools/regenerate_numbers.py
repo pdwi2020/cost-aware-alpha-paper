@@ -156,6 +156,14 @@ def format_value(value, key: str = "") -> str:
             return f"{value:.1f}"
         if k.startswith("data.") and "corr" in last:
             return f"{value:.3f}"
+        # Panel validation against Yahoo: the median to four decimals (0.9995),
+        # quantiles to three (0.995), single exceptions to two (KDP 0.49).
+        if k.startswith("validation.panel.") and "corr" in last:
+            if "worst" in last or ".minute." in k:
+                return f"{value:.2f}"
+            return f"{value:.4f}" if last == "corr_median" else f"{value:.3f}"
+        if k.startswith("validation.panel.") and last.endswith("_pct"):
+            return f"{value:+.0f}"
         # Annual-snapshot agreement with the daily membership (0.59).
         if k.startswith("data.") and last.startswith("jaccard"):
             return f"{value:.2f}"
