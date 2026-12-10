@@ -2,12 +2,12 @@
 """
 tools/check_coherence.py — Numeric coherence checker for the manuscript.
 
-Scans paper/main.tex for numeric tokens and reports any that do NOT appear
-in results/manifest/manifest.json.  This makes it easy to track which numbers
-in the paper are manifest-backed vs still hand-entered.
-
-Expected output today: many unmatched numbers (that's fine — this is a
-tracking tool, not a blocker).
+Scans the body of paper/main.tex for numeric tokens and reports any that do
+NOT appear in results/manifest/manifest.json. Digits that are not quantities
+(citation keys, labels, URLs, "S&P 500") are not tokens, and numbers typed on
+purpose (spec parameters, figures quoted from cited studies, software versions,
+values of earlier versions reported as history) are listed in ``TYPED_OK`` with
+the reason; under --strict anything else unmatched is an error.
 
 Usage:
     python3 tools/check_coherence.py
@@ -68,6 +68,81 @@ COMMENT_RE = re.compile(r"^\s*%")
 # references) — tune SKIP_INTEGERS to control noise
 SKIP_INTEGERS: set[str] = set()  # could add {"0","1","2"} to suppress trivially
 
+# Only the document body is scanned: the preamble holds colour specs and
+# package options, not results.
+BEGIN_DOCUMENT_RE = re.compile(r"\\begin\{document\}")
+
+# Markup whose digits are not quantities: citation keys (bh1995), labels and
+# references, URLs and ORCID iDs, and the index name S&P 500.
+NON_QUANTITY_RE = re.compile(
+    r"\\(?:cite[tp]?|citealp|label|ref|eqref|url|ead(?:\[[^\]]*\])?)\{[^}]*\}"
+    r"|S\\&P[\s~\\,\-]*500"
+)
+
+# Numbers typed into the text on purpose, so not results to take from the
+# manifest: (pattern the line must contain, tokens it covers or None for every
+# token on the line, reason). Keep each pattern specific to its sentence: an
+# entry that no longer matches any line is reported as stale.
+TYPED_OK: list[tuple[str, set[str] | None, str]] = [
+    # identifiers
+    (r"Vellore~632014", {"632014"}, "postal code"),
+    (r"fja05680", None, "name of the membership repository"),
+    # design parameters fixed by the specification
+    (r"\$?60\$?[- ~]configuration|spans 60 configurations", {"60"},
+     "size of the cost grid (5 half-spreads x 4 impact x 3 borrow)"),
+    (r"2m=60|family of 60 hypotheses|\$60\$ feature-track", {"60"},
+     "feature x regime family: 2 regimes x 30 features"),
+    (r"\$?80\\%\$? power|and 80\\% at \$\\TafdrPower", {"80"},
+     "power level of the minimum-detectable-Sharpe design"),
+    (r"z_\{0\.975\}", {"0.975"}, "normal quantile of a two-sided 5% test"),
+    (r"12\{,\}870", {"12", "870"}, "CSCV splits, C(16,8)"),
+    (r"63-day", {"63"}, "feature horizon"),
+    (r"MLP \(64--32", {"-32"}, "MLP hidden-layer widths"),
+    (r"500\{,\}000\$? training rows", {"500"}, "cap on training rows"),
+    (r"B=1000", {"1000"}, "bootstrap resamples for the IS confidence interval"),
+    (r"as deployed \(\$q=0\.10\$, 500", {"500"},
+     "worlds per power-study cell (N_WORLDS, run_ta_fdr_power.py)"),
+    (r"hard-to-borrow tier at \$300\\bps\$", {"300", "500"}, "borrow-fee tiers"),
+    (r"below \$-30\\%\$", {"-30"}, "distress filter threshold"),
+    (r"50/200", {"200"}, "moving-average windows of the SMA baseline"),
+    (r"\(132, 66 and 22 out-of-sample", {"66", "22"},
+     "walk-forward windows: 132 months / W for W = 2, 6"),
+    (r"\$500\$K for", {"500"}, "0.5% of a $100M book, worked arithmetic"),
+    (r"Russell~3000", {"3000"}, "index name"),
+    # software versions (reproducibility table)
+    (r"^Operating system|^Python +&|^numpy / pandas|^xgboost / lightgbm|^Lean~4 \(",
+     None, "software version"),
+    # figures quoted from cited studies
+    (r"452~published|replicate 452 factors", {"452", "65"}, "Hou et al. (2020)"),
+    (r"\\textbf\{65\\%\}", {"65"}, "Hou et al. (2020)"),
+    (r"1\.96\$; at a multiple-testing hurdle of \$2\.78", {"1.96", "2.78"},
+     "Hou et al. (2020) hurdles"),
+    (r"\\textbf\{82\\%\}", {"82", "316"}, "Hou et al. (2020); Harvey et al. (2016)"),
+    (r"97~predictors", {"97"}, "McLean and Pontiff (2016)"),
+    (r"\\textbf\{58\\%\}", {"58"}, "McLean and Pontiff (2016)"),
+    (r"\$>900\$ firm", {"900"}, "characteristics count of the cited study"),
+    # values of earlier versions, reported as history
+    (r"81\.28", {"81.28", "82.10"}, "post-market print of the pre-fix panel (ACN)"),
+    (r"615\\,000 binary contracts", {"615"}, "screened-out candidate feature set"),
+    (r"9\.09", {"9.09"}, "weight cap breach of the original implementation"),
+    (r"\\ADV = \\\$670|\\\$670 of daily dollar volume", {"670", "342"},
+     "CPWR defect example in the pre-Screen-0 panel"),
+    (r"4\{,\}256", {"256"}, "CPWR defect example in the pre-Screen-0 panel"),
+    (r"\+0\.357", {"+0.357"}, "Track B net Sharpe of the original manuscript"),
+    (r"161 of 167 days", {"161"}, "frozen-position defect of the first forward run"),
+    (r"-0\.263", {"-0.263"}, "frozen-position defect of the first forward run"),
+    (r"70\.5~bps", {"70.5"}, "post-market basis error of the first forward run"),
+    (r"full-universe~\$-0\.58\$", {"-0.58"}, "full-universe result of an earlier version"),
+]
+
+
+def typed_ok_reason(line: str, token: str) -> str | None:
+    """The TYPED_OK reason covering ``token`` on ``line``, if any."""
+    for pattern, tokens, reason in TYPED_OK:
+        if (tokens is None or token in tokens) and re.search(pattern, line):
+            return reason
+    return None
+
 
 def load_manifest_values(manifest_path: Path) -> set[str]:
     """Extract all numeric values from the manifest as normalised strings."""
@@ -107,16 +182,19 @@ def _normalise_number(s: str) -> str:
         return s
 
 
-def extract_tex_numbers(tex_path: Path) -> list[tuple[int, str, str]]:
-    """Return list of (line_number, raw_token, normalised) from the .tex file."""
-    results: list[tuple[int, str, str]] = []
+def extract_tex_numbers(tex_path: Path) -> list[tuple[int, str, str, str]]:
+    """(line_number, raw_token, normalised, line) for each number in the body."""
+    results: list[tuple[int, str, str, str]] = []
     with open(tex_path, "r", encoding="utf-8", errors="replace") as f:
-        for lineno, line in enumerate(f, start=1):
+        lines = f.readlines()
+    start = next((i for i, line in enumerate(lines) if BEGIN_DOCUMENT_RE.search(line)), -1)
+    for lineno, line in enumerate(lines[start + 1:], start=start + 2):
             # Skip comment lines
             if COMMENT_RE.match(line):
                 continue
             # Remove inline comments (everything after unescaped %)
             line_no_comment = re.sub(r"(?<!\\)%.*$", "", line)
+            line_no_comment = NON_QUANTITY_RE.sub(" ", line_no_comment)
             for m in NUMERIC_RE.finditer(line_no_comment):
                 token = m.group(1)
                 norm = _normalise_number(token)
@@ -126,7 +204,7 @@ def extract_tex_numbers(tex_path: Path) -> list[tuple[int, str, str]]:
                 # Skip trivially small ints if configured
                 if token in SKIP_INTEGERS:
                     continue
-                results.append((lineno, token, norm))
+                results.append((lineno, token, norm, line.strip()))
     return results
 
 
@@ -513,13 +591,22 @@ def main() -> int:
 
     total = len(tex_numbers)
     matched: list[tuple[int, str]] = []
+    typed_ok: list[tuple[int, str]] = []
     unmatched: list[tuple[int, str]] = []
+    used_patterns: set[str] = set()
 
-    for lineno, token, norm in tex_numbers:
+    for lineno, token, norm, line in tex_numbers:
         if norm in manifest_values:
             matched.append((lineno, token))
-        else:
+            continue
+        reason = typed_ok_reason(line, token)
+        if reason is None:
             unmatched.append((lineno, token))
+            continue
+        typed_ok.append((lineno, token))
+        used_patterns.update(p for p, toks, _ in TYPED_OK
+                             if (toks is None or token in toks) and re.search(p, line))
+    stale = [p for p, _, _ in TYPED_OK if p not in used_patterns]
 
     n_matched = len(matched)
     n_unmatched = len(unmatched)
@@ -533,7 +620,8 @@ def main() -> int:
     print(f"  Manifest entries:  {len(manifest_values)}")
     print(f"  Total tex numbers: {total}")
     print(f"  Manifest-backed:   {n_matched} ({pct_matched:.1f}%)")
-    print(f"  Hand-entered:      {n_unmatched} ({100.0 - pct_matched:.1f}%)")
+    print(f"  Typed on purpose:  {len(typed_ok)} (TYPED_OK: parameters, citations, history)")
+    print(f"  Hand-entered:      {n_unmatched}")
     print("=" * 60)
 
     if unmatched:
@@ -548,9 +636,14 @@ def main() -> int:
     else:
         print("\nAll numbers in manuscript are manifest-backed. Excellent!")
 
+    if stale:
+        print(f"\n{len(stale)} TYPED_OK pattern(s) match no number in the text (stale):")
+        for p in stale:
+            print(f"  {p}")
+
     print()
-    print(f"[SUMMARY] {n_matched}/{total} numbers are manifest-backed; "
-          f"{n_unmatched} are hand-entered.")
+    print(f"[SUMMARY] {n_matched}/{total} numbers are manifest-backed, "
+          f"{len(typed_ok)} typed on purpose; {n_unmatched} are hand-entered.")
 
     # --- Headline assertion cross-checks (hard guard against manifest drift) ---
     manifest_raw = load_manifest_raw(args.manifest)

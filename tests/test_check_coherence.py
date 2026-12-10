@@ -17,3 +17,24 @@ def test_macro_bindings_pass_fail_on_wrong_alias_and_stale_value(monkeypatch):
     stale = f"\\renewcommand{{\\{macro}}}{{0.341}}\n"
     assert cc.check_macro_bindings(tex, good_alias, stale, manifest)[0][1] == "FAIL"
     assert cc.check_macro_bindings("no macro here", good_alias, gen, manifest)[0][1] == "WARN"
+
+
+def _tokens(tmp_path, body, preamble=r"\usepackage[linkcolor=blue!70!black]{hyperref}"):
+    from tools import check_coherence as cc
+    tex = tmp_path / "main.tex"
+    tex.write_text(f"{preamble}\n\\begin{{document}}\n{body}\n\\end{{document}}\n")
+    return [(t, line) for _, t, _, line in cc.extract_tex_numbers(tex)]
+
+
+def test_preamble_citation_keys_urls_and_index_name_are_not_quantities(tmp_path):
+    body = (r"BH~\citep{bh1995,bhy2001} on the S\&P\,500 and S\&P-500 "
+            r"(see \url{https://x.org/a42} and Eq.~\eqref{eq:7}) gives 0.123.")
+    assert [t for t, _ in _tokens(tmp_path, body)] == ["0.123"]
+
+
+def test_typed_ok_covers_only_its_tokens_in_its_sentence():
+    from tools import check_coherence as cc
+    assert cc.typed_ok_reason(r"with 80\% power the test needs", "80")
+    assert cc.typed_ok_reason(r"power at the 80th draw is 0.81", "80") is None
+    assert cc.typed_ok_reason(r"Vellore~632014, India", "632014") == "postal code"
+    assert cc.typed_ok_reason(r"Vellore~632014, India", "7") is None
