@@ -30,7 +30,7 @@ CHAIN_ORDER=(
   conformal_v3
   holdout_locked holdout_exploratory holdout_exploratory_forward oos_subperiods
   aum_sweep turnover_decomp r3b_cross_universe aci conformal_gate brier_calibration
-  attribution ablation
+  attribution ablation cap_binding
   wf_strategy_opt predictive_metrics lag_study
   universe_funnel price_panel record_synthesis tab_r3 tab_cost_calibrated tab_search_adjusted tab_ta_fdr tab_windows tab_universe_funnel tab_baselines
   tab_rebal supp_tables regenerate_numbers make_figures

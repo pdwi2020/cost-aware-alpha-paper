@@ -1,45 +1,39 @@
-"""Naïve ML Ensemble Baseline — Random Forest and XGBoost (or GBRT fallback).
+"""Naive ML baseline: a RandomForest and an XGBoost model (GBRT if XGBoost is absent).
 
 PURPOSE
 -------
-This script constructs a competitive naïve ML baseline demanded by top-journal
-referees (Expert Systems with Applications): an RF and an XGBoost ensemble
-trained on ALL ~38 features without any FDR screening, SHAP weighting,
-TA-FDR or knockoff validation, or regime gating — i.e., the plain "throw
-all features at an ML model" approach that the CAVAL four-screen framework
-is designed to beat.
+The plain "throw every column at an ML model" comparison of the paper's
+baselines table: no FDR selection, no SHAP weighting, no TA-FDR screen. The two
+models are reported separately, not averaged.
 
-The baseline is evaluated through exactly the same pipeline as the paper's
-existing strategies:
-  - Same walk-forward expanding-window scheme (reuses make_fold_dates)
-  - Same IS training period (2010-2021, expanding) / same OOS 2022-2024 (locked)
-  - Same PortfolioSimulator with identical cost params (spread=3bps, η=0.10,
-    AUM=$100M, min_adv=$1M, rebal_freq=5, lag=1)
-  - Same signal → position construction (cross-sectional z-score → L1-normalise
-    → per-name cap → renormalise, then shift(1))
-  - Same metric set: gross Sharpe, net Sharpe, annualised return, max drawdown,
-    annual turnover, cost drag bps/yr
-
-The comparison quantifies exactly what the validation discipline adds over the
-naïve ensemble baseline.
-
-SCIENTIFIC POINT
-----------------
-If CAVAL's validation screens (BH-FDR, SHAP pruning, TA-FDR, knockoffs) add
-genuine value, the CAVAL Track B strategy (net SR +0.50) should clearly
-outperform these naïve baselines on the locked 2022-2024 OOS window.
+WHAT THE STAGE DOES
+-------------------
+  - Inputs: every non-target column of features_all.parquet
+    (get_all_feature_cols). With the lean loader that is the 30 specified
+    features plus `s0_eligible` and `regime_vix` (the VIX level), so 32
+    columns. The paper discloses this; restricting the inputs to
+    feature_spec.feature_columns would change the reported Sharpe ratios and
+    needs a re-run of this stage.
+  - Training: one fit per model and track on 2010-2021, on at most 300,000
+    sampled rows (the model_suite.py convention). There is no walk-forward.
+  - Evaluation: the 2013-2021 in-sample window, which lies inside the training
+    period and so flatters both models, and the 2022-2024 exploratory window.
+    Both go through the deployed PortfolioSimulator (spread 3 bps, eta 0.10,
+    $100M AUM, $1M minimum ADV, weekly rebalancing, one-day lag) and the
+    Screen 0 position rule (build_positions_screen0).
 
 HYPERPARAMETERS
 ---------------
-Fixed — not tuned on OOS:
-  - RandomForest: n_estimators=300, max_depth=6, max_features='sqrt', seed=42
-  - XGBoost:      n_estimators=300, max_depth=5, learning_rate=0.05, seed=42
-  - Both trained on ALL ~38 features (XS + Macro), no FDR/SHAP filtering
+Fixed, not tuned:
+  - RandomForest: 300 trees, max_depth=6, min_samples_leaf=20,
+    max_features='sqrt', seed=42
+  - XGBoost:      300 rounds, max_depth=5, learning_rate=0.05,
+    subsample=0.8, colsample_bytree=0.8, seed=42
 
 OUTPUTS
 -------
-  data/processed/ml_baseline_returns.parquet  — daily net returns per model
-  data/processed/ml_baseline_metrics.parquet  — OOS performance metrics
+  data/processed/ml_baseline_returns.parquet  - daily net returns per model
+  data/processed/ml_baseline_metrics.parquet  - performance metrics per window
 
 Run:
     python3 -u src/baselines/run_ml_baseline.py
@@ -181,7 +175,7 @@ def build_rf(seed: int = SEED) -> RandomForestRegressor:
     return RandomForestRegressor(
         n_estimators=300,
         max_depth=6,
-        max_features="sqrt",    # sqrt(38) ≈ 6 features per split
+        max_features="sqrt",
         min_samples_leaf=20,
         n_jobs=-1,
         random_state=seed,
@@ -413,7 +407,7 @@ def _signals_checkpointed(ckpt, track, feat_df, target_col, feature_cols):
 
 def main() -> None:
     log("=" * 65)
-    log("  Naïve ML Ensemble Baseline — RF and " + _XGB_LABEL)
+    log("  Naive ML baseline: RF and " + _XGB_LABEL + ", reported separately")
     log("  No FDR/SHAP/TA-FDR/Knockoff filtering")
     log("  ALL features, same cost model + OOS as paper")
     log("=" * 65)
@@ -583,7 +577,7 @@ def main() -> None:
     log("  PortfolioSimulator.signal_to_positions(..., lag=1) shifts positions")
     log("  one more day → effective position at T uses signal from T-1.")
     log("  No future information leaks into OOS 2022-2024.")
-    log("  OOS window: 2022-01-01 → 2024-12-31 (first and only touch).")
+    log("  Exploratory window: 2022-01-01 → 2024-12-31.")
     log("  Final model trained exclusively on 2010-2021 IS data.")
 
 

@@ -48,11 +48,16 @@ original feature consistently outperforms its (null) knockoff.
 CAK set = {j : W_j ≥ τ}
 
 ### FDR-validity gate (K3)
-Add K=10 known-null Gaussian features, generate knockoffs, compute W_j_null.
-Over ≥200 simulation draws (with permuted labels):
+Each of n_sims repetitions draws K=10 fresh i.i.d. Gaussian null features,
+generates their knockoffs and applies the knockoff+ filter to the ten nulls
+alone; no real feature enters and no label is permuted. Every selection is a
+false discovery, so a repetition's FDP is 1 if anything is selected and 0
+otherwise:
   empirical_FDR = mean(#{null features selected} / max(1, #{all selected}))
 Gate PASSES if empirical_FDR ≤ q × 1.1 (10% slack for simulation noise).
-If FAILS: switch to TSKI e-value filtering or report knockoff failure.
+With ten features knockoff+ at q = 0.10 selects only if all ten W_j are
+positive, so the gate can detect an upward-biased generator and nothing else.
+The June 2026 run of this script left no saved gate result.
 
 Outputs:
     data/processed/cak_knockoff_features.parquet  — knockoff feature matrix (IS)

@@ -196,7 +196,8 @@ def _rho_line(avse: dict, track: str, metric: str, label: str) -> str:
     v = avse.get(f"{track}.{metric}")
     if not v:
         return ""
-    return f"$\\rho(\\text{{{label}}}, \\text{{net SR}})={v['rho']:+.2f}$ ($p={v['p']:.2f}$, $n={v['n']}$)"
+    p = "<0.001" if v["p"] < 0.001 else f"={v['p']:.2f}"
+    return f"$\\rho(\\text{{{label}}}, \\text{{net SR}})={v['rho']:+.2f}$ ($p{p}$, $n={v['n']}$)"
 
 
 def predictive_table(pooled: pd.DataFrame, books: pd.DataFrame, tests: pd.DataFrame,

@@ -308,7 +308,8 @@ def pbo_variants_table(path_summary: dict, wf_summary: dict) -> str:
         if v is None:
             raise KeyError(f"PBO variant {key!r} missing from the {src} summary")
         d = v["deployed_dsr"]
-        days = f"{int(d['T']):,}".replace(",", "{,}")
+        # Day counts print as the text prints them: 2267, not 2{,}267.
+        days = str(int(d["T"]))
         lines.append(
             f"{label} & {where} & {days} & {int(v['n_configs'])} & "
             f"{v['pbo']:.3f} & ${v['degradation_slope']:+.2f}$ & "
@@ -429,6 +430,20 @@ def subperiods_table(sub: pd.DataFrame) -> str:
     return "\n".join(lines) + "\n"
 
 
+# Past-return features of at most a month. The attribution stage's return
+# group spans every horizon up to 12-1 momentum, so the row is named by the
+# horizons actually selected: ret_1d and ret_5d carry negative ICs (short-term
+# reversal), and calling that row momentum misdescribes it.
+SHORT_HORIZON_RETURNS = frozenset({"ret_1d", "ret_5d", "ret_21d"})
+
+
+def attribution_label(group: str, label: str, selected: list[str]) -> str:
+    """The table label of an attribution group, given its selected features."""
+    if group == "momentum" and selected and set(selected) <= SHORT_HORIZON_RETURNS:
+        return "Short-horizon return"
+    return label
+
+
 def attribution_table(attr: pd.DataFrame, members: dict[str, list[str]]) -> str:
     """Feature-group attribution of the deployed in-sample book."""
     full = attr.loc[attr["mode"] == "full"]
@@ -456,7 +471,8 @@ def attribution_table(attr: pd.DataFrame, members: dict[str, list[str]]) -> str:
     ]
     for r in attr.loc[attr["mode"] == "standalone"].itertuples():
         feats = ", ".join(tex_feat(f) for f in members[r.group])
-        lines.append(f"{r.label} & {feats} & ${r.gross_sr:+.3f}$ & ${r.net_sr:+.3f}$ & "
+        label = attribution_label(r.group, r.label, members[r.group])
+        lines.append(f"{label} & {feats} & ${r.gross_sr:+.3f}$ & ${r.net_sr:+.3f}$ & "
                      f"${r.cost_drag_bps:.0f}$ & ${r.logo_contribution:+.3f}$ \\\\")
     lines += [r"\midrule",
               f"\\textbf{{Full book}} & {int(full['n_features'])} features & "

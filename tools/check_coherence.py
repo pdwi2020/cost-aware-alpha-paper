@@ -102,7 +102,6 @@ TYPED_OK_MAIN: TypedOk = [
     (r"63-day", {"63"}, "feature horizon"),
     (r"MLP \(64--32", {"64", "-32"}, "MLP hidden-layer widths"),
     (r"500\{,\}000\$? training rows", {"500"}, "cap on training rows"),
-    (r"B=1000", {"1000"}, "bootstrap resamples for the IS confidence interval"),
     (r"as deployed \(\$q=0\.10\$, 500", {"500"},
      "worlds per power-study cell (N_WORLDS, run_ta_fdr_power.py)"),
     (r"hard-to-borrow tier at \$300\\bps\$", {"300", "500"}, "borrow-fee tiers"),
@@ -123,7 +122,6 @@ TYPED_OK_MAIN: TypedOk = [
      "sensitivity values of the threshold SR*"),
     (r"H_m \\approx 3\.99|\$4\.0\\times\$ more conservative", {"3.99", "4.0"},
      "harmonic number H_30 and the BHY/BH ratio it implies"),
-    (r"completes in \$\\approx\\!50\$", {"50"}, "measured runtime"),
     (r"COVID-19", {"19"}, "name of the pandemic"),
     (r"Sharpe of~\$\+1\.5\$ gross|Sharpe~\$-0\.5\$ net after", {"+1.5", "-0.5"},
      "illustrative example in the introduction"),
@@ -137,10 +135,8 @@ TYPED_OK_MAIN: TypedOk = [
     (r"\\textbf\{82\\%\}", {"82", "316"}, "Hou et al. (2020); Harvey et al. (2016)"),
     (r"97~predictors", {"97"}, "McLean and Pontiff (2016)"),
     (r"\\textbf\{58\\%\}", {"58"}, "McLean and Pontiff (2016)"),
-    (r"\$>900\$ firm", {"900"}, "characteristics count of the cited study"),
     # values of earlier versions, reported as history
     (r"81\.28", {"81.28", "82.10"}, "post-market print of the pre-fix panel (ACN)"),
-    (r"615\\,000 binary contracts", {"615"}, "screened-out candidate feature set"),
     (r"9\.09", {"9.09"}, "weight cap breach of the original implementation"),
     (r"\\\$0\.0135 on 2023-09-28", {"0.0135"},
      "CPWR wrong-company series of the pre-audit panel, quoted as history"),
@@ -158,14 +154,8 @@ TYPED_OK_SUPPLEMENTARY: TypedOk = [
     (r"60-configuration sweep", {"60"},
      "size of the cost grid (5 half-spreads x 4 impact x 3 rebalancing frequencies)"),
     (r"C_\{t-63\}|63-day", {"63", "-63"}, "feature horizon"),
-    (r"200~rounds", {"200"}, "boosting rounds"),
     (r"minimum 50~rounds", {"50"}, "LightGBM early-stopping floor"),
-    (r"d_\{\\text\{hidden\}\}=64|batch 64", {"64"},
-     "abandoned knockoff (CAK) generator settings, reported as history"),
     (r"num\\_leaves", {"63"}, "LightGBM grid"),
-    (r"10 known-null Gaussian features, 200 simulations|CAK procedure 200 times"
-     r"|in all 200 runs", {"10", "200", "0.08"},
-     "abandoned knockoff (CAK) extension, reported as history"),
 ]
 # The letter summarises each reviewer point, quoting values of the version they
 # reviewed; the responses carry the current values as macros.

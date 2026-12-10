@@ -301,7 +301,7 @@ def main(argv=None):
                                       "label": args.label})
 
     # Inference on the window's daily net P&L: bootstrap CI, HAC t, and the
-    # four-way economic classification. This was previously computed outside the
+    # five-way economic classification. This was previously computed outside the
     # pipeline and pasted into the manifest, so the p-value, CI and class stayed
     # frozen at an earlier run's values while the Sharpe beside them moved.
     for track, pnl_df in sorted(pnl_by_track.items()):

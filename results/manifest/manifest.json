@@ -13156,6 +13156,42 @@
     "universe": null,
     "value": 0.18306138306138306
   },
+  "positions.track_a.is.max_precap_weight": {
+    "meta": {
+      "cap": 0.05,
+      "source": "signals_track_a.parquet + s0_eligible"
+    },
+    "spec_hash": "bcd59c087aeb559f371936cfb0aa47f280298b63",
+    "stage": "cap_binding",
+    "timestamp": "2026-12-10T19:07:51.253947+00:00",
+    "track": "A",
+    "universe": null,
+    "value": 0.015878074733877243
+  },
+  "positions.track_a.is.n_dates": {
+    "meta": {
+      "cap": 0.05,
+      "source": "signals_track_a.parquet + s0_eligible"
+    },
+    "spec_hash": "bcd59c087aeb559f371936cfb0aa47f280298b63",
+    "stage": "cap_binding",
+    "timestamp": "2026-12-10T19:07:51.325332+00:00",
+    "track": "A",
+    "universe": null,
+    "value": 2267
+  },
+  "positions.track_a.is.n_dates_cap_binds": {
+    "meta": {
+      "cap": 0.05,
+      "source": "signals_track_a.parquet + s0_eligible"
+    },
+    "spec_hash": "bcd59c087aeb559f371936cfb0aa47f280298b63",
+    "stage": "cap_binding",
+    "timestamp": "2026-12-10T19:07:51.291097+00:00",
+    "track": "A",
+    "universe": null,
+    "value": 0
+  },
   "power.required_days.sr030": {
     "meta": {
       "alpha": 0.05,

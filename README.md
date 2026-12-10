@@ -4,7 +4,7 @@ Code, configuration, frozen specification, research ledger and results manifest
 for the CAVAL paper (Dwivedi and Lakshmanan, under review). Every number in the
 manuscript is generated from `results/manifest/manifest.json`, which this
 repository releases. The version that produced the revised manuscript is tagged
-`v2026.12.10`.
+`v2026.12.11`.
 
 The manuscript itself is not in this repository.
 
@@ -25,7 +25,7 @@ Two targets are tested separately and never merged: **Track A**, the five-day
 return net of FF5+UMD factor exposure (intercept-free, betas estimated out of
 window), and **Track B**, the raw five-day return.
 
-## Results at `v2026.12.10`
+## Results at `v2026.12.11`
 
 Daily point-in-time S&P 500, 2010-2026; in-sample window 2013-2021; weekly
 rebalancing, $100M, base costs. The verdict is negative.
@@ -122,7 +122,7 @@ tests/         pytest suite
   title  = {{CAVAL}: A Cost-Aware Validation System for Tradable-Alpha
             Discovery with False Discovery Rate Control},
   year   = {2026},
-  note   = {Manuscript under review. Code: https://github.com/pdwi2020/cost-aware-alpha-paper, tag v2026.12.10}
+  note   = {Manuscript under review. Code: https://github.com/pdwi2020/cost-aware-alpha-paper, tag v2026.12.11}
 }
 ```
 

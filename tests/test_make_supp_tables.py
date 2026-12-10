@@ -140,7 +140,7 @@ def _pbo_variant(name, pbo, slope, sr, dsr, T, n_configs=54):
             "deployed_dsr": {"dsr": dsr, "sr_ann": sr, "T": T}}
 
 
-def test_pbo_variants_table_rows_in_order_with_thousands_braces():
+def test_pbo_variants_table_rows_in_order_with_plain_day_counts():
     from src.diagnostics.make_supp_tables import pbo_variants_table
     path = {"n_blocks": 16,
             "variants": [_pbo_variant("selection_path_54", 0.341, -0.726, -0.048, 0.007, 2267),
@@ -153,9 +153,9 @@ def test_pbo_variants_table_rows_in_order_with_thousands_braces():
     rows = [l for l in tex.splitlines() if l.endswith("\\\\") and "&" in l][1:]
     assert len(rows) == 4
     assert rows[0].startswith(
-        "Full-window selection, 2013--2021 & full IS window & 2{,}267 & 54 & 0.341")
+        "Full-window selection, 2013--2021 & full IS window & 2267 & 54 & 0.341")
     assert rows[1].split(" & ")[3] == "162"
-    assert rows[3].startswith("Walk-forward selection, 2014--2021 & prior years only & 2{,}015")
+    assert rows[3].startswith("Walk-forward selection, 2014--2021 & prior years only & 2015")
     assert "$-0.295$" in rows[3]
     assert r"$\binom{16}{8}=12{,}870$ splits of 16" in tex
 

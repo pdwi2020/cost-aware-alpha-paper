@@ -171,7 +171,7 @@ def fig_cumulative_pnl():
 # ─────────────────────────────────────────────────────────────────
 # Figure 2: Track A IS net Sharpe sensitivity heatmap
 # Source: backtest_sensitivity.parquet (Track A only, spread_bps × impact_coeff)
-#         Weekly base: spread=3 bps, impact=0.10 (the cell is labelled with its value)
+#         Weekly base: spread=3 bps, impact=0.10 (boxed and labelled "base")
 #         (backtest_sensitivity has no rebal_freq col; sensitivity_3d is used
 #          when we need the weekly slice; here we show all spread×impact cells
 #          at the IS daily-rebal estimate and annotate the weekly base cell.)
@@ -218,8 +218,10 @@ def fig_sensitivity_heatmap():
                 ax.add_patch(plt.Rectangle(
                     (ci - 0.5, ri - 0.5), 1, 1,
                     fill=False, edgecolor="navy", lw=2.5))
-                ax.text(ci, ri - 0.55, f"base\n{float(pivot.values[ri, ci]):+.3f}",
-                        ha="center", va="bottom", fontsize=6.5, color="navy")
+                # Inside the box, under the cell's value: above it, the label
+                # fell into the next row's cell. The caption gives the value.
+                ax.text(ci, ri + 0.3, "base", ha="center", va="center",
+                        fontsize=6.5, color="navy")
             except ValueError:
                 pass
 

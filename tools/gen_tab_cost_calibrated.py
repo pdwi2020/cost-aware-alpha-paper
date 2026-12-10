@@ -85,7 +85,7 @@ def table(df: pd.DataFrame, info: dict) -> str:
 \\caption{{Deployed Track~A in sample ({w['start'][:4]}--{w['end'][:4]}, $T={int(df['T'].iloc[0])}$
          days) under assumed and estimated costs. Cost is the mean daily cost in bps
          of capital. The 95\\% interval is a stationary-bootstrap percentile interval
-         ({info['bootstrap_B']:,} draws). Classification is the four-way rule of
+         ({info['bootstrap_B']:,} draws). Classification is the five-way rule of
          Section~\\ref{{sec:oos_significance}} on the 90\\% interval against
          $\\SR^{{*}}={info['sr_star']}$. ``GC/HTB'' are the general-collateral and
          hard-to-borrow annual borrow fees in bps.}}

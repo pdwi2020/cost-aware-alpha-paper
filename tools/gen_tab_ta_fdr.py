@@ -55,6 +55,19 @@ def main() -> None:
     # a selection of comfortable rows.
     shown = df[df["track"] == "track_a"].nsmallest(N_SHOWN, "p_net")
 
+    # The caption states the margin from the data: a fixed phrase once claimed
+    # "two orders of magnitude" when the nearest feature was about 24 times away.
+    # B is typeset with {,} so math mode does not space the comma.
+    ratio = float(shown["p_net"].min()) / threshold
+    nearest = r"the smallest $p^{\mathrm{net}}$"
+    if ratio > 10:
+        margin = f"{nearest} is more than an order of magnitude above it"
+    elif ratio > 1:
+        margin = f"{nearest} is above it"
+    else:
+        margin = f"{nearest} is below it"
+    B_tex = f"{B:,}".replace(",", "{,}")
+
     rows = []
     for r in shown.itertuples():
         mark = "\\checkmark" if r.feature in bh_ic else ""
@@ -92,13 +105,12 @@ def main() -> None:
          points (\\$100M AUM, spread $3\\bps$, $\\eta=0.10$), the test statistic
          $T_f$.
          $p^{{\\mathrm{{net}}}}$ is the one-sided $p$-value against the recentred
-         joint block-bootstrap null ($B={B:,}$, mean block ${block}$~days);
+         joint block-bootstrap null ($B={B_tex}$, mean block ${block}$~days);
          $p^{{\\mathrm{{blind}}}}$ is the cost-blind companion computed on the same
          draws, so the gap between the two columns is what costs are responsible
          for. $p^{{\\mathrm{{net}}}} \\geq p^{{\\mathrm{{blind}}}}$ holds on every
          feature, the containment machine-checked in Lean~4.
-         BH threshold at rank~1: $q/m={threshold:.4f}$; every $p^{{\\mathrm{{net}}}}$
-         is two orders of magnitude above it.
+         BH threshold at rank~1: $q/m={threshold:.4f}$; {margin}.
          BH-IC marks IC-based BH rejection from
          Section~\\ref{{subsec:fdr_results}}.}}
 \\label{{tab:ta_fdr}}

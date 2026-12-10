@@ -3,9 +3,8 @@ LSTM-VAE Cost-Aware Knockoffs (CAK).
 
 Purpose: the LSTM-VAE knockoff generator collapsed to the marginal mean
 (trivial reconstruction), producing near-constant knockoffs and an inflated W_j.
-This experiment asks whether the FDR-gate failure was a property of that
-degenerate generator or a structural barrier of the cost-aware importance
-statistic. We generate NON-degenerate, covariance-matched Gaussian knockoffs
+This experiment asks whether that failure was a property of the degenerate
+generator or a structural barrier of the cost-aware importance statistic. We generate NON-degenerate, covariance-matched Gaussian knockoffs
 (Candès et al. 2018, equicorrelated construction):
 
     X ~ N(0, Σ);   X̃ | X ~ N(X(I - Σ⁻¹D),  2D - DΣ⁻¹D),   D = diag(s),

@@ -13,7 +13,7 @@ An earlier version summed the raw (unstandardised) features, the v3 composite,
 so its numbers described a book the paper no longer deploys.
 
 Feature groups (matched against the BH-selected set at run time):
-  Momentum / return   : mom_12_1, ret_1d, ret_5d, ret_21d, ret_63d, ret_252d
+  Past return         : mom_12_1, ret_1d, ret_5d, ret_21d, ret_63d, ret_252d
   Sector-crowding     : corr_SPY, corr_QQQ and the eleven sector-ETF correlations
   Liquidity / vol     : amihud, roll_spread, vol_21d, sharpe_21d, vol_sig_ratio,
                         vol_clock, vwap_dev, overnight_gap
@@ -60,7 +60,7 @@ OUT = ROOT / "data" / "processed" / "oos_attribution.parquet"
 
 # (manifest key, label in the tables, candidate features)
 GROUPS = (
-    ("momentum", "Momentum / return",
+    ("momentum", "Past return",
      ("mom_12_1", "ret_1d", "ret_5d", "ret_21d", "ret_63d", "ret_252d")),
     ("sector", "Sector-crowding",
      ("corr_SPY", "corr_QQQ", "corr_XLK", "corr_XLE", "corr_XLF", "corr_XLY",

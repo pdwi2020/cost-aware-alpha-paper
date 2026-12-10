@@ -84,12 +84,12 @@ def windows_table() -> None:
 \\caption{{Track~A across every evaluation window, under the deployed
          configuration (weekly rebalancing, spread~$=3\\bps$, $\\eta=0.10$,
          one cost model). The validation windows are re-used; the test window
-         (2025-08-01 to 2026-03-31) was scored once with the pre-committed spec~v3
-         model (bold, Section~\\ref{{sec:forward}}), and the v4-model row on the same
-         window is exploratory. The pre-committed book holds no position on
-         {n_flat} of its {n_test} days, from January 2026 onwards, because no
-         point-in-time index membership exists for 2026; every column counts those
-         days. MDD is the maximum drawdown of the compounded net equity curve,
+         (2025-08-01 to 2026-03-31) was scored with the pre-committed spec~v3
+         model (bold, Section~\\ref{{sec:forward}}; one earlier run was void),
+         and the v4-model row on the same window is exploratory. The
+         pre-committed book holds no position on {n_flat} of its {n_test} days,
+         from January 2026 onwards, because that run read the annual membership
+         snapshots, which end in 2025; every column counts those days. MDD is the maximum drawdown of the compounded net equity curve,
          Calmar the annualised net return over MDD, and the hit rate the share of
          days with a position on which the net return is positive. MDS is the
          minimum detectable annualised Sharpe at 5\\% size and 80\\% power,

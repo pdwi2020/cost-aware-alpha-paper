@@ -162,6 +162,9 @@ step attribution 1800 python3 -u src/backtest/run_oos_attribution.py
 # sample and on 2022-2024. Its baseline must reproduce both deployed figures,
 # so it runs after run_holdout has written them.
 step ablation 1800 python3 -u src/backtest/run_ablation.py
+# Evidence for the dollar-neutrality clause of the position rule: the largest
+# pre-cap weight of the deployed in-sample book and the dates the cap binds.
+step cap_binding 600 python3 -u src/diagnostics/record_cap_binding.py
 
 # Reviewer 3 (Comments 1, 3, 4): walk-forward strategy optimisation, predictive
 # metrics on the saved walk-forward predictions, and the explicit-lag study

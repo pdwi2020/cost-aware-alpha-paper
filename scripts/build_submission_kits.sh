@@ -107,7 +107,9 @@ stage() {  # stage DEST <<< "deps"
 # --- 3. Compile every document in an empty directory, then gate it ---------
 mkdir -p "$BUILD" "$KIT"
 stage "$BUILD" <<< "$ALL_DEPS"
-for doc in main supplementary response_letter cover_letter highlights graphical_abstract; do
+# The graphical abstract compiles first: main.tex embeds graphical_abstract.pdf,
+# and the copy staged from paper/ can predate graphical_abstract.tex.
+for doc in graphical_abstract main supplementary response_letter cover_letter highlights; do
     (cd "$BUILD" && latexmk -pdf -interaction=nonstopmode -halt-on-error "$doc.tex" \
         > "$WORK/$doc.build.txt" 2>&1) || { tail -20 "$WORK/$doc.build.txt"; fail "$doc does not compile"; }
     pages=""
@@ -166,6 +168,9 @@ PY
 SRC="$WORK/source"; mkdir -p "$SRC"
 stage "$SRC" <<< "$MS_DEPS"
 cp "$BUILD/main.bbl" "$BUILD/supplementary.bbl" "$SRC/"
+if [ -e "$SRC/graphical_abstract.pdf" ]; then
+    cp "$BUILD/graphical_abstract.pdf" "$SRC/graphical_abstract.pdf"
+fi
 (cd "$SRC" && zip -q -X -r "$KIT/08_latex_source.zip" .) || fail "source zip"
 
 # --- 6. Assemble, stamp, describe -----------------------------------------

@@ -6,7 +6,7 @@ For each feature f and each track (A, B):
      date t (s0_eligible == True), requiring >= min_names stocks.
      Yields daily series IC_f(t).
   2. Aggregate: IC_bar_f = mean over valid days.
-  3. Stationary block bootstrap (block_length_days=21, n_samples=1000):
+  3. Stationary block bootstrap (block_length_days=21, n_samples=20000):
      resample the IC_f(t) series in blocks, recompute mean per draw → two-sided
      bootstrap p-value + 90% CI.  Also report naive t-stat for reference.
   4. BH and BHY at q=0.10 applied to the bootstrap p-values over the full

@@ -69,30 +69,6 @@ def get_feature_cols(df: pd.DataFrame, target_col: str) -> list:
     return _feature_columns(df)
 
 
-def xs_preprocess(X: pd.DataFrame) -> pd.DataFrame:
-    """Cross-sectional winsorize (1/99%) + z-score per date, then fill NaN."""
-    out = X.copy()
-    dates = out.index.get_level_values("date").unique()
-    for d in dates:
-        row = out.loc[(slice(None), d), :]
-        lo  = row.quantile(0.01)
-        hi  = row.quantile(0.99)
-        row = row.clip(lo, hi, axis=1)
-        m   = row.mean()
-        s   = row.std().replace(0, np.nan)
-        out.loc[(slice(None), d), :] = ((row - m) / s).values
-    return out.fillna(0.0)
-
-
-def _winsorize_target(y: np.ndarray, lo: float = 0.01, hi: float = 0.99) -> np.ndarray:
-    """Winsorize target array at lo/hi quantiles (in-place safe copy)."""
-    y = np.asarray(y, dtype=float).copy()
-    q_lo = np.nanquantile(y, lo)
-    q_hi = np.nanquantile(y, hi)
-    y = np.clip(y, q_lo, q_hi)
-    return y
-
-
 def run_fold(
     df: pd.DataFrame,
     fold: dict,
