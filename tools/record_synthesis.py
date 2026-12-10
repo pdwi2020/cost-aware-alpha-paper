@@ -527,7 +527,9 @@ def record_power_arithmetic() -> None:
         meta = {"sr_star": sr_star, "alpha": 0.05, "power": 0.80}
         manifest.record(f"power.required_days.{tag}", int(round(days)),
                         stage="synthesis", meta=meta)
-        manifest.record(f"power.required_years.{tag}", round(days / ANN, 2),
+        # Unrounded: the paper rounds once, to one decimal. Rounding here first
+        # printed 3516 days as 13.9 years (13.95 is 13.9499... in binary).
+        manifest.record(f"power.required_years.{tag}", days / ANN,
                         stage="synthesis", meta=meta)
     print("  power arithmetic: " + ", ".join(
         f"SR* {s}: {required_days(s):,.0f} days" for s in POWER_SR_GRID))

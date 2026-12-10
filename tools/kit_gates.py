@@ -8,7 +8,9 @@ way a built document can be wrong while still compiling:
   overfull by more than ``--max-overfull`` points;
 * the PDF embeds Type 3 (bitmap) fonts, which Elsevier's checker rejects;
 * the PDF text carries a marker that should never ship: ``[[``, ``TODO``,
-  ``XXX``, ``PENDING``, or ``??`` (LaTeX's mark for an unresolved reference);
+  ``XXX``, ``PENDING``, or ``??`` (LaTeX's mark for an unresolved reference),
+  or a doubled stop such as ``result..`` or ``tradable?.`` (elsarticle appends
+  a full stop to run-in headings that already end in one);
 * the TeX prose contains an em dash (house style), outside comments.
 
     python3 tools/kit_gates.py DIR/main            # checks DIR/main.{log,pdf,tex}
@@ -27,6 +29,7 @@ from pathlib import Path
 
 MARKERS = ("[[", "TODO", "XXX", "PENDING", "??")
 _OVERFULL = re.compile(r"^Overfull \\[hv]box \(([\d.]+)pt too (?:wide|high)\) (.*)$", re.M)
+_DOUBLED_STOP = re.compile(r"(?<!\.)(?:[A-Za-z)]\.|[?!])\.(?![.\w])")
 _UNDEFINED = re.compile(r"^(?:LaTeX|Package \w+) Warning: (?:Reference|Citation) [`'](.+?)' "
                         r"(?:on page \d+ )?undefined", re.M)
 
@@ -60,6 +63,9 @@ def text_markers(text: str) -> list[str]:
         for m in re.finditer(re.escape(marker), text):
             context = text[max(0, m.start() - 30):m.end() + 30].replace("\n", " ")
             found.append(f"marker {marker!r}: ...{context}...")
+    for m in _DOUBLED_STOP.finditer(text):
+        context = text[max(0, m.start() - 30):m.end() + 10].replace("\n", " ")
+        found.append(f"doubled stop: ...{context}...")
     return found
 
 

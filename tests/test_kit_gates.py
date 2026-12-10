@@ -39,3 +39,9 @@ def test_text_markers_find_placeholders_and_unresolved_refs():
 def test_em_dashes_ignore_comments_and_escaped_percent():
     tex = "fine -- en dash\n% a comment --- here\nbad---dash\n50\\% then — bad\n"
     assert [h.split(":")[0] for h in tex_em_dashes(tex)] == ["em dash at line 3", "em dash at line 4"]
+
+
+def test_text_markers_catch_doubled_stops_but_not_ellipses_or_abbreviations():
+    found = text_markers("The gap.. Each piece. Screen 2: is it tradable?. The same, e.g. here... and so on")
+    assert [f.split(":")[0] for f in found] == ["doubled stop", "doubled stop"]
+    assert text_markers("U.S. data, i.e. this; wait... then 1..10 and Fig. 2.") == []
