@@ -16,7 +16,7 @@ Brier Skill Score is normalised against the climatological baseline:
 
 Reuses the exact walk-forward folds, preprocessing, val split, and logistic C-grid of
 model_suite.py (fits ONLY the logistic per fold -> fast). Track A, IS 2013-2021 only;
-never touches the locked 2025 OOS.
+never reads the 2025 validation window.
 
 Output: data/processed/brier_calibration.parquet
 Run:    python3 -u src/calibration/run_brier_calibration.py

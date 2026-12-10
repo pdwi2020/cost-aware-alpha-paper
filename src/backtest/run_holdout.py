@@ -1,16 +1,20 @@
-"""Locked single-touch OOS validation on the 2025 window (January to July).
+"""The 2025 validation window (January to July), scored with parameters fixed in sample.
 
-This is the only authorized look at the holdout period. The strategy
-parameters (signal weights, cost model, rebalancing frequency) are
-fixed from IS analysis (Weeks 6–9) — zero degrees of freedom here.
+Earlier versions of this work treated this window as a single-touch holdout,
+and it has been scored in every version, so the paper reports it as a re-used
+validation window. The pre-committed test window (2025-08-01 onwards) is
+scored by run_forward_holdout.py. The stage name holdout_locked, the default
+label locked_oos_2025 and the manifest keys window.locked_oos_2025.* keep the
+old name. Nothing is fitted here: signal weights, costs and rebalancing come
+from the in-sample analysis and the specification.
 
-Fixed parameters (from IS):
+Fixed parameters:
   - Signal: SHAP-weighted BH-significant features (same weights as IS)
-  - Rebalancing: weekly (5d) — Pareto-optimal from Week 9
+  - Rebalancing: weekly (5 days), fixed by the specification
   - Costs: base case (spread=3bps, impact=0.10), AUM=$100M
 
 Outputs:
-    data/processed/holdout_pnl.parquet      — daily P&L over the locked window
+    data/processed/holdout_pnl.parquet      — daily P&L over the window
     data/processed/holdout_metrics.parquet  — performance metrics
 
 Run:
@@ -51,13 +55,12 @@ OUT_PNL     = proc(ROOT, "holdout_pnl.parquet")
 INFERENCE_SEED = 42   # fixed so the window CI is reproducible
 OUT_METRICS = proc(ROOT, "holdout_metrics.parquet")
 
-HOLDOUT_START = "2025-01-01"   # LOCKED single-touch OOS (2022-2024 demoted to exploratory)
-HOLDOUT_END   = "2025-07-31"   # end of the locked window as originally declared;
-                               # the v3 panel now extends further, but this
-                               # window is fixed by the single-touch rule and is
-                               # NOT extended to use the newer data
+HOLDOUT_START = "2025-01-01"   # 2025 validation window (2022-2024 is exploratory)
+HOLDOUT_END   = "2025-07-31"   # end of the window as originally declared; the
+                               # v3 panel extends further, but the window is not
+                               # extended: 2025-08-01 onwards is the test window
 
-# Fixed from IS: weekly rebalancing (Pareto-optimal from Week 9)
+# Weekly rebalancing, fixed by the specification
 REBAL_FREQ = 5
 VOL_WINDOW = 21
 

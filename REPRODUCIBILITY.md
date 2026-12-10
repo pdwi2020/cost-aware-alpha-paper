@@ -2,7 +2,7 @@
 
 This document maps the repository to the standard reproducibility layout
 (`data_processing / training / backtesting / evaluation`) requested by reviewers
-and records the single source of truth for every number in the manuscript.
+and records the single source of truth for every result in the manuscript.
 
 Current vintage: **spec v4.0-rineng** (`config/spec_v4.yaml`, which records the
 changes from v3): first-valid-close price reconstruction and the intercept-free
@@ -16,12 +16,14 @@ logged in `results/exploratory_window_log.json`.
 - **Specification:** `config/spec_v3.yaml`, status `FROZEN`, committed as
   `64b9feb`. It fixes the universe, the 30 specified features (27
   cross-sectional + 3 macro interactions), Screen-0 thresholds, the cost model,
-  FDR/TA-FDR settings, the locked-OOS rule and the forward-window rule. The
+  FDR/TA-FDR settings, the evaluation windows and the forward-window rule. The
   older `config/spec.yaml` is the Array-era v2 specification, kept for
   provenance only. Do not run against it.
-- **Results manifest:** `results/manifest/manifest.json`. Every headline number
-  in the manuscript traces to a manifest key, and `tools/check_coherence.py`
-  asserts 22 of them directly against the compiled LaTeX. A stage that does not
+- **Results manifest:** `results/manifest/manifest.json`. Every current result
+  in the manuscript traces to a manifest key. `tools/check_coherence.py --strict`
+  fails on any number in a document that is neither in the manifest nor
+  allowlisted with its reason (parameters, cited figures, history), and asserts
+  the headline FDR counts and the macro bindings directly. A stage that does not
   write to the manifest will have its numbers hand-transcribed, and those
   survive a full re-run silently, so every stage records.
 - **Discovery-count tripwire:** `config/expected_fdr_counts.json` pins the
@@ -30,7 +32,7 @@ logged in `results/exploratory_window_log.json`.
   a deliberate change is a one-line edit with a written reason. The chain also
   runs `scripts/check_stage_a_consistency.py`, which asserts only what holds on
   any panel (30 features, BHY <= BH, FDR table equals the recorded selections).
-- **Single-touch ledger:** `results/forward_touch_log.json` is append-only and
+- **Touch log:** `results/forward_touch_log.json` is append-only and
   records every scoring of the forward window, including the void first touch
   and the reason the window was re-scored.
 - **Exploratory ledger:** `results/exploratory_window_log.json` is append-only
@@ -39,7 +41,10 @@ logged in `results/exploratory_window_log.json`.
   forward holdout cannot run without a stated reason.
 - **Processed artefacts:** `data/processed/*.parquet` (per-feature FDR, per-fold
   IC, TA-FDR, selection-path PBO, OOS inference, baselines, sensitivity,
-  ablation, Russell 2000, SHAP). These are gitignored and live on the X9 mirror.
+  ablation, Russell 2000, SHAP). These are not committed; the chain regenerates
+  them. The exception is the four FDR robustness files the supplementary
+  material cites (`fdr_placebo`, `fdr_embargoed`, `fdr_regime`,
+  `fdr_embargo_comparison`).
 
 ## Environment
 
@@ -49,7 +54,7 @@ pip install -r requirements.txt        # pandas, numpy, scikit-learn, xgboost,
                                        # lightgbm, statsmodels, mapie, shap, ...
 ```
 
-Python 3.14.3 on macOS 26.5.2 (Apple M2) for the recorded run; Python 3.10 or
+Python 3.14.3 on macOS 27.2.1 (Apple M2) for the recorded run; Python 3.10 or
 later is sufficient. All inputs are public and free (Yahoo Finance via
 `yfinance`, the Kenneth French Data Library, FRED). No API keys or paid data are
 required. Exact pinned versions are in the manuscript's computational
@@ -64,12 +69,14 @@ sorry-free; `#print axioms` reports the standard three only).
 |--------------------|-----------------------|----------|
 | `data_processing/` | `src/data/`, `src/features/`, `config/spec_v3.yaml` | daily PIT universe build (`build_daily_pit.py`, `universe_v3.py`), Screen-0 data-integrity filter, 30-feature engineering (Tier-1 classic, Tier-2 crowding/intraday/macro-interactions), delisted-price recovery |
 | `training/`        | `src/models/`, `src/calibration/` | 9-fold expanding-window walk-forward model suite (Ridge, Lasso, Logit, RF, XGB, LGBM, ensemble), MLP baseline, split-conformal and adaptive-conformal calibration |
-| `backtesting/`     | `src/backtest/`, `src/baselines/` | cost-aware portfolio construction, square-root participation impact, calibrated spread/borrow costs (`cost_calibration.py`), cost scenario grid and ARV, baselines (momentum, reversal, naive ML, buy-and-hold), locked/exploratory/forward windows |
+| `backtesting/`     | `src/backtest/`, `src/baselines/` | cost-aware portfolio construction, square-root participation impact, calibrated spread/borrow costs (`cost_calibration.py`), cost scenario grid and ARV, baselines (momentum, reversal, naive ML, buy-and-hold), validation, exploratory and forward windows |
 | `evaluation/`      | `src/fdr/`, `src/knockoffs/`, `src/diagnostics/`, `src/figures/`, `tools/` | BH / BHY (`run_fdr.py`, `run_bhy.py`), TA-FDR (`run_ta_fdr.py`), search-adjusted FDR (`run_search_adjusted_fdr.py`), selection-path PBO-CSCV + DSR (`run_pbo_selection_path.py`), placebo/embargo, cost-aware knockoffs, factor-adjusted alpha, figures, table export, coherence gate |
 | outputs            | `results/`, `data/processed/`, `paper/` | manifest, touch log, parquet artefacts, manuscript and supplement |
 
-`paper/` and `results/` are gitignored: this is a code repository, and the
-manuscript and generated outputs live alongside it rather than inside it.
+`paper/` is gitignored, and so is `results/` apart from four released files
+(the manifest, the research ledger, the touch log and the exploratory log): this
+is a code repository, and the manuscript and generated outputs live alongside
+it rather than inside it.
 
 ## Reproducing the headline results
 
@@ -111,12 +118,13 @@ use them up. The driver calls the three stages, which can also be run individual
    scenarios, signals, backtest, sensitivity grid, baselines.
 4. **Stage C** (`scripts/run_v3_stage_c.sh`): ex-mega-cap, regime, ablation, ML
    and MLP baselines, conformal, then `tools/record_battery.py`.
-5. **Windows and capacity:** locked 2025, exploratory 2022-2024 and the
+5. **Windows and capacity:** the 2025 validation window, exploratory 2022-2024 and the
    exploratory re-evaluation of the forward window via `src/backtest/run_holdout.py`
    (each logged to the exploratory ledger), AUM sweep, turnover decomposition,
    Russell 2000 cross-universe, adaptive conformal.
    Also in the chain: DSR table, walk-forward PBO, feature anatomy, universe
-   funnel, and the with-intercept target comparison (no retrain).
+   funnel, the cap-binding check, and the with-intercept target comparison
+   (no retrain).
 6. **Recording and rendering:** `tools/record_synthesis.py`,
    `tools/regenerate_numbers.py`, `src/figures/make_figures.py`.
 
@@ -130,32 +138,17 @@ by the walk-forward and the TA-FDR bootstrap.
 
 ## What the run should produce
 
-The manifest is the authority. The table and the paragraph below are the
-verdict-level values for spec v3.0 (superseded). Under spec v4.0 the standalone
-FDR on the rebuilt panel gives Track A BH / BHY 5 / 4 and Track B 1 / 0; every
-other v4 value is in the manifest after the chain has run.
-
-| Screen | Track A | Track B |
-|--------|---------|---------|
-| BH / BHY discoveries (q=0.10, m=30) | 14 / 13 | 1 / 0 |
-| Search-adjusted (enlarged m'=57) | 16 / 57 | 0 / 57 |
-| TA-FDR tradable (3 nulls) | 0 / 30 | 0 / 30 |
-
-Deployed book: in-sample net Sharpe +0.277 (gross +0.399, turnover 25.9x, cost
-drag 92 bps). Exploratory 2022-2024 net Sharpe -0.540, classified practically
-null. Locked 2025 net Sharpe -0.190 over 144 days, inconclusive. Forward
-2025-08 to 2026-03 net Sharpe -0.204 over 167 days, inconclusive.
-Selection-path PBO 0.458, DSR 0.041, ARV at SR* = 0.5 is 0%.
-
-PBO over 54 configurations is unstable: a correction worth about 2% of composite
-weight moved it from 0.672 to 0.458. Read it as an order of magnitude, not to
-three decimals. The verdict does not rest on it.
+The manifest is the authority. The verdict-level values of the revised
+manuscript are the results table in `README.md`; every other value, with the
+stage that wrote it and a UTC timestamp, is in `results/manifest/manifest.json`.
+The FDR discovery counts (Track A BH / BHY 7 / 5, Track B 4 / 0) are pinned in
+`config/expected_fdr_counts.json`, so a run that drifts from them stops.
 
 ## Verification gates
 
 ```bash
-pytest -q                                   # 281 tests (at spec v4)
-python3 tools/check_coherence.py            # 22 assertions, manuscript == manifest
+pytest -q                                   # 504 tests
+python3 tools/check_coherence.py --strict --tex path/to/main.tex   # manuscript == manifest
 cd formal && lake build                     # Lean, 16 theorems, sorry-free
 ```
 
@@ -168,6 +161,7 @@ single-anonymized and named, so that gate is not part of the current path.
 The repository is **public** at `github.com/pdwi2020/cost-aware-alpha-paper`.
 A version-tagged, DOI-archived release accompanies acceptance (see the
 data-availability statement in the manuscript). Raw 1-minute intraday inputs,
-processed parquet artefacts and copyrighted reference PDFs are excluded from the
+processed parquet artefacts (apart from the four FDR files above) and
+copyrighted reference PDFs are excluded from the
 repository for size and licensing reasons; all results regenerate from the
 public free data sources listed above.

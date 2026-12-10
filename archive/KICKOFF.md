@@ -192,17 +192,6 @@ kaggle datasets create -p ./kaggle_upload/ --dir-mode zip
 3. Upload feature parquets as a Kaggle dataset, attach to notebook
 4. Quota: unlimited CPU runtime
 
-### MCP Tools Available (when running Claude Code locally)
-```python
-# colab-exec MCP — run Python on Colab GPU if needed
-# (not needed for this paper — CPU is sufficient)
-# colab_execute("import sklearn; print(sklearn.__version__)")
-
-# DuckDB catalog (local X9 access)
-import duckdb
-db = duckdb.connect('/Volumes/Crucial X9/data/catalog.duckdb', read_only=True)
-```
-
 ### Local Environment Setup
 ```bash
 conda create -n ml_paper python=3.11
@@ -243,8 +232,7 @@ ml_paper/
 ├── references/
 │   └── REFERENCES.md   ← 10 key papers with DOIs
 └── compute/
-    ├── KAGGLE_SETUP.md
-    └── COLAB_SETUP.md
+    └── KAGGLE_SETUP.md
 ```
 
 ---

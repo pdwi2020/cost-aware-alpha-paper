@@ -27,7 +27,7 @@ set -euo pipefail
 
 # ── paths ────────────────────────────────────────────────────────────────────
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$SCRIPT_DIR"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"   # archived one level below the repository root
 LOG_DIR="$ROOT/results/logs"
 SPEC="$ROOT/config/spec.yaml"
 

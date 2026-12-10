@@ -5,7 +5,7 @@ Only the v3 forward-window result is a pre-committed test; it lives in
 Every later evaluation of a re-built model on any window, the forward window
 included, is exploratory and non-confirmatory. Those evaluations run through
 ``run_holdout.py`` and are disclosed here instead, so the touch log keeps
-meaning "pre-committed single touches".
+meaning "scorings under the pre-committed specification".
 
 Each entry records the window, the spec version and spec blob hash in force,
 the UTC timestamp and the reason. Entries are only ever appended.

@@ -252,7 +252,7 @@ def record_forward_holdout() -> None:
     """Backfill the forward-window result from the run's saved JSON.
 
     run_forward_holdout.py now records these itself, but re-running it to
-    populate the manifest would spend another entry in the single-touch log.
+    populate the manifest would add another entry to the touch log.
     Reading its output is equivalent and costs no touch.
     """
     import json

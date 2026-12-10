@@ -3,7 +3,7 @@
 # Runs the 5 stage scripts in order with the universe suffix active, writing
 # *_r2000 artifacts. Stops on the first failure.
 set -e
-cd /Users/paritoshdwivedi/ML_Paper
+cd "$(dirname "$0")"
 export CAVAL_UNIVERSE=r2000
 echo "=== [stage 1/5] walk-forward IC ===" && python3 -u src/models/run_walk_forward.py
 echo "=== [stage 2/5] SHAP ==="            && python3 -u src/models/shap_analysis.py

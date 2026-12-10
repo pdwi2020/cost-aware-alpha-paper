@@ -15,7 +15,7 @@ few bps of impact, with borrow set to zero. This sweep reports, for each AUM:
 The book is the deployed one (BH-selected features, SHAP weights, weekly
 rebalancing), built exactly as in run_cost_scenarios.py. Positions do not
 depend on AUM, eta or borrow, so they are built once and only
-``simulate_pnl`` is repeated. IS window only; the locked window is never read.
+``simulate_pnl`` is repeated. IS window only; the 2025 validation window is never read.
 
 Decomposition: drag_bps_yr = mean(daily cost component) * 252 * 1e4, so
 spread + impact + borrow = total drag exactly (checked at run time).

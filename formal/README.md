@@ -1,8 +1,8 @@
 # CAVAL — Formal Verification Layer (Lean 4 / mathlib)
 
 Machine-checked proofs of the core statistical guarantees behind the CAVAL protocol
-(the manuscript *Cost-Aware Alpha Generation with FDR Control and
-Market-Impact-Aware Validation*). Every theorem below is verified by the Lean 4
+(the manuscript *CAVAL: A Cost-Aware Validation System for Tradable-Alpha
+Discovery with False Discovery Rate Control*). Every theorem below is verified by the Lean 4
 kernel and depends only on the three standard mathlib axioms
 (`propext`, `Classical.choice`, `Quot.sound`) — there are no `sorry`s, `admit`s, or
 extra axioms (see `Check.lean`).

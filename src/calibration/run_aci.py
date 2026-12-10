@@ -14,8 +14,8 @@ the (1 - alpha_t) empirical quantile of the calibration residuals. The interval
 for day t is fixed BEFORE observing day t's outcomes (alpha_t depends only on
 days < t), so there is no lookahead.
 
-This is a calibration diagnostic on the walk-forward folds; it does NOT touch the
-locked 2022-2024 OOS performance test.
+This is a calibration diagnostic on the walk-forward folds; it does not read the
+2022-2024 exploratory window.
 
 Output: data/processed/aci_coverage.parquet
 Run:    python3 -u src/calibration/run_aci.py

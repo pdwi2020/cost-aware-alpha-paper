@@ -13,7 +13,7 @@ sign transition of its position:
     are merely RESIZED -- weight jitter near decision boundaries.
 
 This directly answers "is high turnover genuine signal change or noise near
-decision boundaries?". Reads only the IS window; never touches the locked 2025 OOS.
+decision boundaries?". Reads only the IS window; never reads the 2025 validation window.
 
 Output: data/processed/turnover_decomp.parquet
 Run:    python3 -u src/backtest/run_turnover_decomp.py

@@ -1,6 +1,6 @@
-"""tests/test_forward_holdout_guards.py — the single-touch enforcement.
+"""tests/test_forward_holdout_guards.py — the touch-log enforcement.
 
-A single-touch claim is only worth the guards behind it, so the guards are
+A pre-commitment claim is only worth the guards behind it, so the guards are
 tested: the window rule, the frozen-weight construction, the git-blob hash and
 the touch log. No network, no X9; parquet inputs are synthesised in tmp_path.
 

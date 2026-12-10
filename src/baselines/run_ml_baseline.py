@@ -220,10 +220,10 @@ def build_signals(
     is_eval_end: str,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
     """Train on ALL IS data (2010-2021) and predict on:
-      1. Locked OOS 2022-2024 (single touch)
+      1. the exploratory window 2022-2024
       2. IS eval window 2013-2021 (in-sample / fitted performance)
 
-    Walk-forward discipline: the OOS window is touched exactly once.
+    There is no walk-forward: each model is fitted once.
     The IS period is 2010-2021 (12 years), which exceeds the paper's warmup
     period (2013-2021), providing even more training data for the naïve baseline
     — making this a generous upper-bound baseline for the unfiltered ML approach.
@@ -425,7 +425,7 @@ def main() -> None:
 
     log(f"\n  Cost params: spread={spread_bps}bps, η={impact_coeff}, "
         f"AUM=${aum_dollars/1e6:.0f}M, min_adv=${min_adv/1e6:.0f}M")
-    log(f"  Locked OOS: {OOS_START} → {OOS_END}")
+    log(f"  Exploratory window: {OOS_START} → {OOS_END}")
 
     log("\nLoading features_all.parquet …")
     # Lean load: frozen-specification columns only (683 MB panel, 8 GB machine).
@@ -445,7 +445,7 @@ def main() -> None:
 
     log(f"\n  IS training window : {TRAIN_START} → {WF_TEST_END_YEAR}-12-31")
     log(f"  IS eval window     : {IS_EVAL_START} → {IS_EVAL_END}  (matches paper IS block)")
-    log(f"  OOS eval window    : {OOS_START} → {OOS_END}  (single touch)")
+    log(f"  OOS eval window    : {OOS_START} → {OOS_END}  (exploratory)")
 
     sim = PortfolioSimulator(
         config_path=str(CFG_PATH),
@@ -528,7 +528,7 @@ def main() -> None:
         log(f"\n  Model fitting + signal generation: {time.time() - t_sig:.1f}s")
 
         for model_name in ["rf", _XGB_LABEL]:
-            # OOS evaluation (locked window)
+            # Exploratory-window evaluation
             _evaluate_window(
                 track, model_name,
                 oos_signals.get(model_name, pd.DataFrame()),

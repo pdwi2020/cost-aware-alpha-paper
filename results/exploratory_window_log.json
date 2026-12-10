@@ -1,0 +1,110 @@
+[
+  {
+    "window": "2025-01-01..2025-07-31",
+    "label": "locked_oos_2025",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "8a556f0d0e5adad5205dfd554efeae66e450072e",
+    "scored_at_utc": "2026-12-05T22:13:27.824179+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model (first-valid-close panel, intercept-free target) re-evaluated on the 2025 window locked under spec v2/v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2022-01-01..2024-12-31",
+    "label": "exploratory_2022_2024",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "8a556f0d0e5adad5205dfd554efeae66e450072e",
+    "scored_at_utc": "2026-12-05T22:13:38.780355+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the 2022-2024 window, already used for exploratory evaluation under spec v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2025-08-01..2026-03-31",
+    "label": "exploratory_forward_2025_08_2026_03",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "8a556f0d0e5adad5205dfd554efeae66e450072e",
+    "scored_at_utc": "2026-12-05T22:13:46.702712+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the v3 forward window after the price-reconstruction fix and the switch to the intercept-free target. The window was scored twice under spec v3 (results/forward_touch_log.json), which remains the only pre-committed test. Exploratory, non-confirmatory; not run through run_forward_holdout.py."
+  },
+  {
+    "window": "2025-01-01..2025-07-31",
+    "label": "locked_oos_2025",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "34420144fc0dd4f28dcd32144e936ab95f94c4ec",
+    "scored_at_utc": "2026-12-09T03:36:39.004253+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model (first-valid-close panel, intercept-free target) re-evaluated on the 2025 window locked under spec v2/v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2022-01-01..2024-12-31",
+    "label": "exploratory_2022_2024",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "34420144fc0dd4f28dcd32144e936ab95f94c4ec",
+    "scored_at_utc": "2026-12-09T03:36:49.012809+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the 2022-2024 window, already used for exploratory evaluation under spec v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2025-08-01..2026-03-31",
+    "label": "exploratory_forward_2025_08_2026_03",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "34420144fc0dd4f28dcd32144e936ab95f94c4ec",
+    "scored_at_utc": "2026-12-09T03:36:58.258065+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the v3 forward window after the price-reconstruction fix and the switch to the intercept-free target. The window was scored twice under spec v3 (results/forward_touch_log.json), which remains the only pre-committed test. Exploratory, non-confirmatory; not run through run_forward_holdout.py."
+  },
+  {
+    "window": "2025-01-01..2025-07-31",
+    "label": "locked_oos_2025",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "4129158dd5e419e5cb7db8e756e55214f7e097c9",
+    "scored_at_utc": "2026-12-09T07:43:42.134432+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model (first-valid-close panel, intercept-free target) re-evaluated on the 2025 window locked under spec v2/v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2022-01-01..2024-12-31",
+    "label": "exploratory_2022_2024",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "4129158dd5e419e5cb7db8e756e55214f7e097c9",
+    "scored_at_utc": "2026-12-09T07:43:51.924992+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the 2022-2024 window, already used for exploratory evaluation under spec v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2025-08-01..2026-03-31",
+    "label": "exploratory_forward_2025_08_2026_03",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "4129158dd5e419e5cb7db8e756e55214f7e097c9",
+    "scored_at_utc": "2026-12-09T07:43:59.905450+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the v3 forward window after the price-reconstruction fix and the switch to the intercept-free target. The window was scored twice under spec v3 (results/forward_touch_log.json), which remains the only pre-committed test. Exploratory, non-confirmatory; not run through run_forward_holdout.py."
+  },
+  {
+    "window": "2025-01-01..2025-07-31",
+    "label": "locked_oos_2025",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "4129158dd5e419e5cb7db8e756e55214f7e097c9",
+    "scored_at_utc": "2026-12-10T05:04:35.807916+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model (first-valid-close panel, intercept-free target) re-evaluated on the 2025 window locked under spec v2/v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2022-01-01..2024-12-31",
+    "label": "exploratory_2022_2024",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "4129158dd5e419e5cb7db8e756e55214f7e097c9",
+    "scored_at_utc": "2026-12-10T05:04:44.082195+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the 2022-2024 window, already used for exploratory evaluation under spec v3. Exploratory, non-confirmatory."
+  },
+  {
+    "window": "2025-08-01..2026-03-31",
+    "label": "exploratory_forward_2025_08_2026_03",
+    "spec_version": "4.0-rineng",
+    "spec_blob": "4129158dd5e419e5cb7db8e756e55214f7e097c9",
+    "scored_at_utc": "2026-12-10T05:04:49.776681+00:00",
+    "confirmatory": false,
+    "reason": "Spec v4 model evaluated on the v3 forward window after the price-reconstruction fix and the switch to the intercept-free target. The window was scored twice under spec v3 (results/forward_touch_log.json), which remains the only pre-committed test. Exploratory, non-confirmatory; not run through run_forward_holdout.py."
+  }
+]

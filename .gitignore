@@ -73,13 +73,14 @@ references/pdfs/
 data/processed/r2000_inputs/
 
 # generated pipeline outputs (regenerated from spec; not source)
-# results/ holds run outputs; three files are released with the code.
+# results/ holds run outputs; four files are released with the code.
 results/*
 !results/manifest/
 results/manifest/*
 !results/manifest/manifest.json
 !results/search_ledger.csv
 !results/forward_touch_log.json
+!results/exploratory_window_log.json
 
 # Superseded run artefacts kept on disk for provenance, never committed
 data/processed/*.parquet.*

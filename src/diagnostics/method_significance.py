@@ -1,7 +1,10 @@
 """V3 — Cross-method statistical significance testing (OOS 2022-2024).
 
+Historical: written for an earlier version of the paper and not run by the
+current chain; 2022-2024 is now the exploratory window.
+
 Answers the referee question: are the differences between methods statistically
-distinguishable on the locked holdout, or is the small-sample uncertainty large
+distinguishable on the 2022-2024 window, or is the small-sample uncertainty large
 enough that the method ranking is not significant?
 
 For every pair of strategies we report, on aligned daily NET P&L over the

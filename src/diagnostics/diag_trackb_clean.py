@@ -1,6 +1,9 @@
 """
 diag_trackb_clean.py — Diagnostic: Track B OOS Sharpe under cleaned returns.
 
+Historical: a diagnostic of an earlier version of the paper, not run by the
+current chain. The +0.71 / +0.50 below are that version's numbers.
+
 PURPOSE
 -------
 The holdout +0.50 net Sharpe (gross +0.71) was computed on RAW OHLCV prices that
@@ -34,8 +37,7 @@ However, the feature-side signal is still contaminated (13,402 artifact cells
 across ret_1d, ret_5d, ret_21d, reversal_1w, reversal_4w, ret_63d in OOS),
 so a full feature-side rerun is still required to be fully certain.
 
-Run:
-    cd /Users/paritoshdwivedi/ML_Paper
+Run, from the repository root:
     python3 src/diagnostics/diag_trackb_clean.py
 """
 

@@ -1,4 +1,4 @@
-"""tests/test_forward_touch_guard.py — the single touch survives a spec edit.
+"""tests/test_forward_touch_guard.py — the touch count survives a spec edit.
 
 The forward-holdout guard used to match prior touches on the spec blob and the
 window together. Any edit to config/spec_v3.yaml changed the hash, the existing
@@ -6,7 +6,7 @@ log entries stopped matching, and the window became re-scorable with no
 --reevaluation-reason. The freeze was one character away from being undone, and
 nothing would have reported it.
 
-The window is what can be touched once. These tests pin that.
+The count follows the window, not the spec hash. These tests pin that.
 
     python3 -m pytest tests/test_forward_touch_guard.py -q
 """

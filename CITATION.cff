@@ -17,7 +17,7 @@ authors:
     email: lramanathan@vit.ac.in
     orcid: 'https://orcid.org/0000-0002-1532-5495'
 repository-code: 'https://github.com/pdwi2020/cost-aware-alpha-paper'
-version: v2026.12.11
+version: v2026.12.12
 date-released: '2026-12-10'
 abstract: >-
   CAVAL admits a long-short equity signal only if it clears a data-
@@ -28,7 +28,7 @@ abstract: >-
   on net-of-cost P&L with a joint stationary block bootstrap as the
   null; cost robustness across estimated spreads, tiered borrow fees
   and impact coefficients; and out-of-sample validation on re-used
-  validation windows and one test window scored once, with PBO-CSCV
+  validation windows and one pre-committed test window, with PBO-CSCV
   and Deflated Sharpe Ratio guards. Applied to the daily point-in-time
   S&P 500 (2010-2026).
 keywords:

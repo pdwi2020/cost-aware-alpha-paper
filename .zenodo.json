@@ -1,6 +1,6 @@
 {
   "title": "CAVAL: A Cost-Aware Validation System for Tradable-Alpha Discovery with False Discovery Rate Control",
-  "description": "Code, configuration, frozen specification, research ledger and results manifest for the CAVAL validation protocol. CAVAL admits a long-short equity signal only if it clears a data-integrity screen (daily point-in-time index membership, lagged price and liquidity floors) and four validation screens fixed in advance: Benjamini-Hochberg and Benjamini-Yekutieli FDR control on daily cross-sectional information coefficients; TA-FDR, a tradability test on net-of-cost P&L with a joint stationary block bootstrap as the null; cost robustness across estimated spreads, tiered borrow fees and impact coefficients; and out-of-sample validation on re-used validation windows and one test window scored once, with PBO-CSCV and Deflated Sharpe Ratio guards. Applied to the daily point-in-time S&P 500 (2010-2026).",
+  "description": "Code, configuration, frozen specification, research ledger and results manifest for the CAVAL validation protocol. CAVAL admits a long-short equity signal only if it clears a data-integrity screen (daily point-in-time index membership, lagged price and liquidity floors) and four validation screens fixed in advance: Benjamini-Hochberg and Benjamini-Yekutieli FDR control on daily cross-sectional information coefficients; TA-FDR, a tradability test on net-of-cost P&L with a joint stationary block bootstrap as the null; cost robustness across estimated spreads, tiered borrow fees and impact coefficients; and out-of-sample validation on re-used validation windows and one pre-committed test window, with PBO-CSCV and Deflated Sharpe Ratio guards. Applied to the daily point-in-time S&P 500 (2010-2026).",
   "upload_type": "software",
   "access_right": "open",
   "license": "MIT",
@@ -24,5 +24,5 @@
     "conformal prediction",
     "walk-forward cross-validation"
   ],
-  "version": "v2026.12.11"
+  "version": "v2026.12.12"
 }

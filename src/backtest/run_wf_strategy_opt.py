@@ -10,7 +10,7 @@ bootstrap tests. Design, written before any result existed:
 paper/submission/RINENG_R2/wf_strategy_opt_design.md.
 
 Universe, Screen 0, position rule, cost model and simulator are those of every
-other book in the paper. Books run 2014-01-02 to 2025-07-31; the single-touch
+other book in the paper. Books run 2014-01-02 to 2025-07-31; the pre-committed
 test window (2025-08-01 onward) is not used.
 
     python3 -u src/backtest/run_wf_strategy_opt.py [--no-manifest] [--n-boot 2000]
@@ -37,7 +37,7 @@ from src.fdr.run_fdr import stationary_bootstrap_indices  # noqa: E402
 
 PANEL_START = "2012-01-01"       # indicator warm-up (12-month momentum needs 273 days)
 BOOK_START = "2014-01-01"        # first year with a walk-forward CAVAL selection
-BOOK_END = "2025-07-31"          # last day before the single-touch test window
+BOOK_END = "2025-07-31"          # last day before the pre-committed test window
 SPAN_START = "2014-07-01"        # common evaluation span for W = 1, 2, 6
 SPAN_END = "2025-06-30"
 BASE_MONTH = (2014, 1)           # windows are counted from January 2014

@@ -7,7 +7,7 @@ pooled-Spearman IC of model_suite.py so the row is directly comparable to the
 existing Ridge/Lasso/RF/XGB/LGBM rows. Training rows are subsampled to 300k per
 fold (matching the suite's grid cap) for tractability; test is the full fold.
 
-Track A and Track B, IS 2013-2021 only; never touches the locked 2025 OOS.
+Track A and Track B, IS 2013-2021 only; never reads the 2025 validation window.
 
 Output: data/processed/mlp_ic_by_fold.parquet
 Run:    python3 -u src/models/run_mlp_baseline.py

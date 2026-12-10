@@ -105,12 +105,3 @@ python src/features/tier1_classic.py --fold 2013 --output data/processed/
 # Kaggle: run all folds with walk-forward loop
 # notebooks/02_baseline_models.ipynb handles fold loop
 ```
-
-## colab-exec MCP Alternative
-
-If Kaggle is slow, use colab-exec MCP tool:
-```python
-# Via Claude MCP tool: colab_execute_file
-colab_execute_file("src/models/model_suite.py --fold 2013")
-```
-See `COLAB_SETUP.md` for details.

@@ -1,15 +1,16 @@
-"""The forward holdout: one scored look at data never used in development.
+"""The forward holdout: the pre-committed scoring of data not used in development.
 
 Why this exists
 ---------------
 Reviewer 1 (point 6) questioned "the claim of a single-touch holdout", and the
-2025 window the Array submission used is no longer pristine: it was scored once
-under the annual-snapshot universe, and the pipeline has since been rebuilt.
-The honest response is a window that has never been scored at all, so this
-script evaluates 2025-08-01 onwards exactly once, with the specification frozen
-beforehand.
+2025 window the Array submission used is no longer pristine: it was scored in
+earlier versions of this work, and the pipeline has since been rebuilt. The
+honest response is a window that had never been scored, so this script
+evaluates 2025-08-01 onwards under a specification frozen beforehand and logs
+every evaluation. The log holds two for this window: a void first run and the
+re-scored result, with its written reason.
 
-Three guards, because a single-touch claim is only worth the enforcement
+Three guards, because a pre-commitment claim is only worth the enforcement
 behind it:
 
 1. **Frozen spec.** The specification file must be committed and clean. A
@@ -229,10 +230,11 @@ def main(argv=None) -> dict:
     # edit to config/spec_v3.yaml, down to a typo in a comment, changes the
     # hash, and the existing entries then stop matching. The log would still
     # hold them, the guard would no longer see them, and the window would be
-    # re-scorable with no --reevaluation-reason required. A single-touch
-    # mechanism that a one-character edit disarms is not one.
+    # re-scorable with no --reevaluation-reason required. A touch guard that a
+    # one-character edit disarms is not one.
     #
-    # The window is what can only be touched once. The blob is recorded so a
+    # The count follows the window: a window already in the log is scored again
+    # only with a written reason. The blob is recorded so a
     # reader can tell which specification each touch was scored under, and a
     # touch under a different blob is reported rather than ignored.
     touches = load_touch_log()

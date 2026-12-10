@@ -600,7 +600,7 @@ def fig_regime_signal():
 def main():
     print("=== Regenerating Paper Figures (REBUILT pipeline, Track A) ===\n")
 
-    print("Figure 1: Track A cumulative P&L (locked OOS 2025) ...")
+    print("Figure 1: Track A cumulative P&L (in sample, exploratory, validation) ...")
     fig_cumulative_pnl()
 
     print("Figure 2: Track A cost sensitivity heatmap (IS, spread×impact) ...")
@@ -609,7 +609,7 @@ def main():
     print("Figure 3: Track A conformal coverage (supplement) ...")
     fig_conformal_coverage()
 
-    print("Figure 4: Multi-window net Sharpe bar chart (IS/exploratory/locked OOS) ...")
+    print("Figure 4: Multi-window net Sharpe bar chart (IS/exploratory/validation) ...")
     fig_is_oos_comparison()
 
     print("Figure 5: Track A signal IC decay / fold stability ...")

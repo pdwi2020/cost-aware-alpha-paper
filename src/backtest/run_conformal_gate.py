@@ -1,4 +1,4 @@
-"""B3b — Conformal risk-gate experiment on the Track B 2025 window (locked under spec v2/v3).
+"""B3b — Conformal risk-gate experiment on the Track B 2025 validation window.
 
 Tests whether conformal prediction can earn a load-bearing role as a
 risk overlay. Two pre-specified variants (design spec: docs/design_conformal_gate.md).
@@ -29,7 +29,7 @@ Guardrail assertions:
     2. No lookahead: Variant 1 uses same-day VIX→next-day exposure (1-day lag).
                     Variant 2 uses breach lagged ≥5 days.
     3. No OOS degrees of freedom: W, c_trigger, r_reduce, m_min are fixed here.
-    4. Single-touch preserved: overlay applies to the already-locked signal.
+    4. No re-fitting: the overlay applies to the signal fixed in sample.
 
 Inputs:
     data/processed/holdout_pnl_track_b.parquet
