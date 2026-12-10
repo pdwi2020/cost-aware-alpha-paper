@@ -1,5 +1,10 @@
 # Large data files — stay on X9 drive
 data/processed/*.parquet
+# per-feature FDR robustness results the supplementary material cites as released
+!data/processed/fdr_regime.parquet
+!data/processed/fdr_placebo.parquet
+!data/processed/fdr_embargoed.parquet
+!data/processed/fdr_embargo_comparison.parquet
 data/processed/*.csv
 data/processed/*.feather
 data/processed/*.pkl
