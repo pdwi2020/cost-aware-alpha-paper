@@ -45,3 +45,9 @@ def test_typed_ok_is_per_file():
     line = r"trailing 63-day volatility"
     assert cc.typed_ok_reason(line, "63", cc.TYPED_OK["supplementary"])
     assert cc.typed_ok_reason("Vellore~632014", "632014", cc.TYPED_OK["supplementary"]) is None
+
+
+def test_only_whole_numbers_are_tokens(tmp_path):
+    body = (r"minimum height=1.85cm at \$100M, $r_{252d}$, Python 3.14.3; "
+            r"the Sharpe ratio is 0.5. Costs are $-0.048$ and 12{,}870 splits.")
+    assert [t for t, _ in _tokens(tmp_path, body)] == ["0.5", "-0.048", "12", "870"]

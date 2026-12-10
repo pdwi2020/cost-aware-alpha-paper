@@ -45,7 +45,7 @@ DEFAULT_MANIFEST = ROOT / "results" / "manifest" / "manifest.json"
 # Excludes pure year patterns like 2010, 2024 to reduce noise (configurable below)
 NUMERIC_RE = re.compile(
     r"""
-    (?<![A-Za-z\\])          # not preceded by a letter or backslash
+    (?<![A-Za-z\\\d.])       # starts a number: no letter, backslash, digit or . before
     ([+-]?                    # optional sign
      (?:
        \d{1,3}(?:,\d{3})+    # comma-formatted: 1,234,567
@@ -53,7 +53,7 @@ NUMERIC_RE = re.compile(
        |\d{1,9}              # plain integer (up to 9 digits to skip LaTeX IDs)
      )
     )
-    (?![A-Za-z_%])           # not followed by a letter, % or _
+    (?!\.?\d|[A-Za-z_%])     # whole numbers only (not 1.8 of 1.85cm); no letter, % or _ after
     """,
     re.VERBOSE,
 )
@@ -88,7 +88,6 @@ TypedOk = list[tuple[str, "set[str] | None", str]]
 TYPED_OK_MAIN: TypedOk = [
     # identifiers
     (r"Vellore~632014", {"632014"}, "postal code"),
-    (r"fja05680", None, "name of the membership repository"),
     # design parameters fixed by the specification
     (r"\$?60\$?[- ~]configuration|spans 60 configurations", {"60"},
      "size of the cost grid (5 half-spreads x 4 impact x 3 rebalancing frequencies)"),
@@ -111,9 +110,6 @@ TYPED_OK_MAIN: TypedOk = [
      "walk-forward windows: 132 months / W for W = 2, 6"),
     (r"\$500\$K for", {"500"}, "0.5% of a $100M book, worked arithmetic"),
     (r"Russell~3000", {"3000"}, "index name"),
-    # software versions (reproducibility table)
-    (r"^Operating system|^Python +&|^numpy / pandas|^xgboost / lightgbm|^Lean~4 \(",
-     None, "software version"),
     # figures quoted from cited studies
     (r"452~published|replicate 452 factors", {"452", "65"}, "Hou et al. (2020)"),
     (r"\\textbf\{65\\%\}", {"65"}, "Hou et al. (2020)"),
@@ -149,8 +145,32 @@ TYPED_OK_SUPPLEMENTARY: TypedOk = [
      r"|in all 200 runs", {"10", "200", "0.08"},
      "abandoned knockoff (CAK) extension, reported as history"),
 ]
+# The letter summarises each reviewer point, quoting values of the version they
+# reviewed; the responses carry the current values as macros.
+TYPED_OK_RESPONSE_LETTER: TypedOk = [
+    (r"RINENG-D-26-20278", None, "manuscript number"),
+    (r"\$t\$-statistic of \$-40\$|implies about \$-20\.6\$", {"-40", "-20.6"},
+     "reviewed version, quoted in the point"),
+    (r"Three ticker counts \(661, 706, 851\)|The 661 belonged", {"661"},
+     "reviewed version, quoted in the point"),
+    (r"0\.458", {"0.458"}, "PBO of the reviewed version"),
+    (r"4--32 bps of modelled impact", {"-32"}, "reviewed version, quoted in the point"),
+    (r"z_\{0\.975\}", {"0.975"}, "normal quantile of a two-sided 5% test"),
+    (r"12,870|12\{,\}870", {"12,870", "12", "870"}, "CSCV splits, C(16,8)"),
+    (r"\(132, 66 and 22 out-of-sample", {"66", "22"},
+     "walk-forward windows: 132 months / W for W = 2, 6"),
+    (r"lags of 1--30 days", {"-30"}, "lag-stack lengths of the lag study"),
+    (r"over 500 simulated worlds", {"500"},
+     "worlds per power-study cell (N_WORLDS, run_ta_fdr_power.py)"),
+    (r"PowerFiveZeroBh\$ and 80\\% at", {"80"},
+     "power level of the minimum-detectable-Sharpe design"),
+]
 TYPED_OK: dict[str, TypedOk] = {"main": TYPED_OK_MAIN,
-                                "supplementary": TYPED_OK_SUPPLEMENTARY}
+                                "supplementary": TYPED_OK_SUPPLEMENTARY,
+                                "response_letter": TYPED_OK_RESPONSE_LETTER,
+                                "cover_letter": [(r"RINENG-D-26-20278", None, "manuscript number")],
+                                "highlights": [(r"60-configuration cost grid", {"60"},
+                                                "size of the cost grid")]}
 
 
 def typed_ok_reason(line: str, token: str, entries: TypedOk = TYPED_OK_MAIN) -> str | None:
