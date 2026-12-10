@@ -35,6 +35,8 @@ import argparse
 import json
 import re
 import sys
+from collections import defaultdict
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,16 +100,32 @@ TYPED_OK_MAIN: TypedOk = [
     (r"z_\{0\.975\}", {"0.975"}, "normal quantile of a two-sided 5% test"),
     (r"12\{,\}870", {"12", "870"}, "CSCV splits, C(16,8)"),
     (r"63-day", {"63"}, "feature horizon"),
-    (r"MLP \(64--32", {"-32"}, "MLP hidden-layer widths"),
+    (r"MLP \(64--32", {"64", "-32"}, "MLP hidden-layer widths"),
     (r"500\{,\}000\$? training rows", {"500"}, "cap on training rows"),
     (r"B=1000", {"1000"}, "bootstrap resamples for the IS confidence interval"),
     (r"as deployed \(\$q=0\.10\$, 500", {"500"},
      "worlds per power-study cell (N_WORLDS, run_ta_fdr_power.py)"),
     (r"hard-to-borrow tier at \$300\\bps\$", {"300", "500"}, "borrow-fee tiers"),
     (r"below \$-30\\%\$", {"-30"}, "distress filter threshold"),
-    (r"50/200", {"200"}, "moving-average windows of the SMA baseline"),
-    (r"\(132, 66 and 22 out-of-sample", {"66", "22"},
-     "walk-forward windows: 132 months / W for W = 2, 6"),
+    (r"windows \$5/20\$, \$10/50\$", None, "moving-average windows of the SMA/EMA baselines"),
+    (r"settings \$\(12,26,9\)\$|^\$\(19,39,9\)\$\)", None,
+     "MACD settings and momentum lags of the technical baselines"),
+    (r"\(132, 66 and 22 out-of-sample", {"132", "66", "22"},
+     "walk-forward windows: 132 months / W for W = 1, 2, 6"),
+    (r"\\pm ?50\\%|>\\!50\\%", {"50"}, "Screen 0 winsorisation bound"),
+    (r"minimum of 50 boosting iterations", {"50"}, "LightGBM early-stopping floor"),
+    (r"reaches 50\\% power", {"50"}, "power level quoted from the power study"),
+    (r"\(the base case\), \$0\.142\$|to \$1\.00\$, the range of square-root"
+     r"|at \$\\eta=1\.00\$", {"0.10", "0.142", "0.30", "0.50", "1.00"},
+     "impact-coefficient grid"),
+    (r"^\$0\.75\$[.,]|reported at \$0\.3\$ and", {"0.75", "0.3"},
+     "sensitivity values of the threshold SR*"),
+    (r"H_m \\approx 3\.99|\$4\.0\\times\$ more conservative", {"3.99", "4.0"},
+     "harmonic number H_30 and the BHY/BH ratio it implies"),
+    (r"completes in \$\\approx\\!50\$", {"50"}, "measured runtime"),
+    (r"COVID-19", {"19"}, "name of the pandemic"),
+    (r"Sharpe of~\$\+1\.5\$ gross|Sharpe~\$-0\.5\$ net after", {"+1.5", "-0.5"},
+     "illustrative example in the introduction"),
     (r"\$500\$K for", {"500"}, "0.5% of a $100M book, worked arithmetic"),
     (r"Russell~3000", {"3000"}, "index name"),
     # figures quoted from cited studies
@@ -123,9 +141,9 @@ TYPED_OK_MAIN: TypedOk = [
     (r"81\.28", {"81.28", "82.10"}, "post-market print of the pre-fix panel (ACN)"),
     (r"615\\,000 binary contracts", {"615"}, "screened-out candidate feature set"),
     (r"9\.09", {"9.09"}, "weight cap breach of the original implementation"),
-    (r"\\ADV = \\\$670|\\\$670 of daily dollar volume", {"670", "342"},
-     "CPWR defect example in the pre-Screen-0 panel"),
-    (r"4\{,\}256", {"256"}, "CPWR defect example in the pre-Screen-0 panel"),
+    (r"\\\$0\.0135 on 2023-09-28", {"0.0135"},
+     "CPWR wrong-company series of the pre-audit panel, quoted as history"),
+    (r"window as \$\+0\.666\$", {"+0.666"}, "value of an earlier version, quoted as history"),
     (r"\+0\.357", {"+0.357"}, "Track B net Sharpe of the original manuscript"),
     (r"161 of 167 days", {"161"}, "frozen-position defect of the first forward run"),
     (r"-0\.263", {"-0.263"}, "frozen-position defect of the first forward run"),
@@ -140,6 +158,9 @@ TYPED_OK_SUPPLEMENTARY: TypedOk = [
      "size of the cost grid (5 half-spreads x 4 impact x 3 rebalancing frequencies)"),
     (r"C_\{t-63\}|63-day", {"63", "-63"}, "feature horizon"),
     (r"200~rounds", {"200"}, "boosting rounds"),
+    (r"minimum 50~rounds", {"50"}, "LightGBM early-stopping floor"),
+    (r"d_\{\\text\{hidden\}\}=64|batch 64", {"64"},
+     "abandoned knockoff (CAK) generator settings, reported as history"),
     (r"num\\_leaves", {"63"}, "LightGBM grid"),
     (r"10 known-null Gaussian features, 200 simulations|CAK procedure 200 times"
      r"|in all 200 runs", {"10", "200", "0.08"},
@@ -157,8 +178,16 @@ TYPED_OK_RESPONSE_LETTER: TypedOk = [
     (r"4--32 bps of modelled impact", {"-32"}, "reviewed version, quoted in the point"),
     (r"z_\{0\.975\}", {"0.975"}, "normal quantile of a two-sided 5% test"),
     (r"12,870|12\{,\}870", {"12,870", "12", "870"}, "CSCV splits, C(16,8)"),
-    (r"\(132, 66 and 22 out-of-sample", {"66", "22"},
-     "walk-forward windows: 132 months / W for W = 2, 6"),
+    (r"\(132, 66 and 22 out-of-sample", {"132", "66", "22"},
+     "walk-forward windows: 132 months / W for W = 1, 2, 6"),
+    (r"186 of the 824 panel tickers|which left 186 tickers", {"186", "824"},
+     "price-reconstruction error of the reviewed version"),
+    (r"not about 1\.5|``about 1\.5''", {"1.5"}, "reviewed version, quoted in the point"),
+    (r"25\.6\\%|39\.2\\%|35\.0\\%", {"25.6", "39.2", "35.0"},
+     "survivorship figures of the reviewed version, quoted in the point"),
+    (r"reviewer's \$0\.849\$", {"0.849"}, "p-value the reviewer computed"),
+    (r"^50\\% power at a true net Sharpe", {"50"}, "power level quoted from the power study"),
+    (r"\(\$\\eta=1\.00\$\)", {"1.00"}, "top of the impact-coefficient grid"),
     (r"lags of 1--30 days", {"-30"}, "lag-stack lengths of the lag study"),
     (r"over 500 simulated worlds", {"500"},
      "worlds per power-study cell (N_WORLDS, run_ta_fdr_power.py)"),
@@ -170,7 +199,9 @@ TYPED_OK: dict[str, TypedOk] = {"main": TYPED_OK_MAIN,
                                 "response_letter": TYPED_OK_RESPONSE_LETTER,
                                 "cover_letter": [(r"RINENG-D-26-20278", None, "manuscript number")],
                                 "highlights": [(r"60-configuration cost grid", {"60"},
-                                                "size of the cost grid")]}
+                                                "size of the cost grid")],
+                                "graphical_abstract": [(r"Winsorise \$\\pm\$50\\%", {"50"},
+                                                        "Screen 0 winsorisation bound")]}
 
 
 def typed_ok_reason(line: str, token: str, entries: TypedOk = TYPED_OK_MAIN) -> str | None:
@@ -181,29 +212,40 @@ def typed_ok_reason(line: str, token: str, entries: TypedOk = TYPED_OK_MAIN) -> 
     return None
 
 
+def _scalar(entry):
+    """The numeric value of a manifest entry, or None (booleans are not numbers)."""
+    v = entry.get("value") if isinstance(entry, dict) else entry
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    return v
+
+
+def load_manifest_index(manifest_path: Path) -> dict[str, list[tuple[str, str]]]:
+    """Normalised value -> [(key, timestamp)] of every manifest key that prints as it.
+
+    A float is indexed at full precision and rounded to 0-4 decimals, so a
+    token typed to any of those precisions finds the key it was taken from.
+    """
+    index: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for key, entry in load_manifest_raw(manifest_path).items():
+        stamp = entry.get("timestamp", "") if isinstance(entry, dict) else ""
+        raw = entry.get("value") if isinstance(entry, dict) else entry
+        if isinstance(raw, list):
+            values = [x for x in raw if isinstance(x, (int, float)) and not isinstance(x, bool)]
+        else:
+            values = [v for v in (_scalar(entry),) if v is not None]
+        for v in values:
+            norms = {_normalise_number(str(v))}
+            if isinstance(v, float):
+                norms |= {_normalise_number(f"{v:.{prec}f}") for prec in range(5)}
+            for norm in norms:
+                index[norm].append((key, stamp))
+    return index
+
+
 def load_manifest_values(manifest_path: Path) -> set[str]:
     """Extract all numeric values from the manifest as normalised strings."""
-    if not manifest_path.exists():
-        return set()
-    with open(manifest_path, "r", encoding="utf-8") as f:
-        manifest = json.load(f)
-
-    values: set[str] = set()
-    for entry in manifest.values():
-        v = entry.get("value") if isinstance(entry, dict) else entry
-        if v is None:
-            continue
-        if isinstance(v, (int, float)):
-            values.add(_normalise_number(str(v)))
-            # Also add rounded variants
-            if isinstance(v, float):
-                for prec in [0, 1, 2, 3, 4]:
-                    values.add(_normalise_number(f"{v:.{prec}f}"))
-        elif isinstance(v, list):
-            for item in v:
-                if isinstance(item, (int, float)):
-                    values.add(_normalise_number(str(item)))
-    return values
+    return set(load_manifest_index(manifest_path))
 
 
 def _normalise_number(s: str) -> str:
@@ -243,6 +285,95 @@ def extract_tex_numbers(tex_path: Path) -> list[tuple[int, str, str, str]]:
                     continue
                 results.append((lineno, token, norm, line.strip()))
     return results
+
+
+# Keys written once and never re-run by design: the hash-gated forward test
+# (scripts/run_forward_holdout.py). They are current however old they are.
+FROZEN_PREFIXES = ("forward.",)
+
+
+def _parse_stamp(stamp: str) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _decimals(token: str) -> int:
+    t = token.replace(",", "")
+    return len(t.split(".", 1)[1]) if "." in t else 0
+
+
+def significant_digits(token: str) -> int:
+    """Significant digits of a typed number ("0.0135" -> 3, "35.0" -> 3, "100" -> 1)."""
+    t = token.replace(",", "").lstrip("+-")
+    if "." in t:
+        return len(t.replace(".", "").lstrip("0"))
+    return len(t.strip("0"))
+
+
+def moved_key(token: str, previous: dict, current: dict) -> str | None:
+    """A key that printed as ``token`` in ``previous`` and prints differently now.
+
+    A typed number that equalled a result of the previous run, where that result
+    has since changed, is almost certainly that result left behind: the current
+    manifest may still "back" it through some other key by coincidence.
+    """
+    try:
+        shown = float(token.replace(",", "").lstrip("+"))
+    except ValueError:
+        return None
+    d = _decimals(token)
+    for key, entry in previous.items():
+        old = _scalar(entry)
+        if old is None or abs(round(old, d) - shown) > 1e-9:
+            continue
+        new = _scalar(current.get(key))
+        if new is not None and abs(round(new, d) - shown) > 1e-9:
+            return key
+    return None
+
+
+MOVED_MIN_DIGITS = 3  # below this, coincidences with unrelated keys swamp the signal
+
+
+def classify_numbers(tex_numbers, entries: TypedOk, index: dict, *,
+                     fresh_since: datetime | None = None,
+                     previous: dict | None = None, current: dict | None = None) -> dict:
+    """Sort each typed number into typed_ok / matched / unmatched, and flag suspects.
+
+    TYPED_OK is consulted first: a deliberate number (a parameter, a citation's
+    figure, a value from the reviewed version) stays typed on purpose even when
+    some result happens to equal it. A manifest-backed number is a suspect when
+    every key that backs it predates ``fresh_since`` (a result nobody re-ran),
+    or when it equalled a ``previous``-run result that has since moved.
+    """
+    out = {"matched": [], "typed_ok": [], "unmatched": [], "stale_backed": [],
+           "moved": [], "used_patterns": set()}
+    for lineno, token, norm, line in tex_numbers:
+        reason = typed_ok_reason(line, token, entries)
+        if reason is not None:
+            out["typed_ok"].append((lineno, token))
+            out["used_patterns"].update(p for p, toks, _ in entries
+                                        if (toks is None or token in toks) and re.search(p, line))
+            continue
+        keys = index.get(norm)
+        if not keys:
+            out["unmatched"].append((lineno, token))
+            continue
+        out["matched"].append((lineno, token))
+        if fresh_since is not None:
+            fresh = [k for k, stamp in keys if k.startswith(FROZEN_PREFIXES)
+                     or ((s := _parse_stamp(stamp)) is not None and s >= fresh_since)]
+            if not fresh:
+                out["stale_backed"].append((lineno, token, keys[0][0]))
+                continue
+        if previous is not None and significant_digits(token) >= MOVED_MIN_DIGITS:
+            key = moved_key(token, previous, current or {})
+            if key is not None:
+                out["moved"].append((lineno, token, key))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -612,6 +743,20 @@ def main() -> int:
         help="Exit 1 if any unmatched numbers are found.",
     )
     parser.add_argument(
+        "--fresh-since",
+        type=_parse_stamp,
+        default=None,
+        help="ISO time the final run started; a number backed only by older keys is "
+             "reported (and fails --strict). forward.* keys are exempt.",
+    )
+    parser.add_argument(
+        "--previous-manifest",
+        type=Path,
+        default=None,
+        help="Manifest of the previous run; a number of 3+ significant digits that "
+             "equalled one of its results, since changed, is reported (and fails --strict).",
+    )
+    parser.add_argument(
         "--show",
         type=int,
         default=30,
@@ -623,28 +768,18 @@ def main() -> int:
         print(f"[ERROR] TeX file not found: {args.tex}", file=sys.stderr)
         return 1
 
-    manifest_values = load_manifest_values(args.manifest)
+    index = load_manifest_index(args.manifest)
+    manifest_values = set(index)
     tex_numbers = extract_tex_numbers(args.tex)
-
     total = len(tex_numbers)
-    matched: list[tuple[int, str]] = []
-    typed_ok: list[tuple[int, str]] = []
-    unmatched: list[tuple[int, str]] = []
-    used_patterns: set[str] = set()
     entries = TYPED_OK.get(args.tex.stem, [])
-
-    for lineno, token, norm, line in tex_numbers:
-        if norm in manifest_values:
-            matched.append((lineno, token))
-            continue
-        reason = typed_ok_reason(line, token, entries)
-        if reason is None:
-            unmatched.append((lineno, token))
-            continue
-        typed_ok.append((lineno, token))
-        used_patterns.update(p for p, toks, _ in entries
-                             if (toks is None or token in toks) and re.search(p, line))
-    stale = [p for p, _, _ in entries if p not in used_patterns]
+    previous = load_manifest_raw(args.previous_manifest) if args.previous_manifest else None
+    found = classify_numbers(tex_numbers, entries, index, fresh_since=args.fresh_since,
+                             previous=previous,
+                             current=load_manifest_raw(args.manifest) if previous else None)
+    matched, typed_ok, unmatched = found["matched"], found["typed_ok"], found["unmatched"]
+    suspects = found["stale_backed"] + found["moved"]
+    stale = [p for p, _, _ in entries if p not in found["used_patterns"]]
 
     n_matched = len(matched)
     n_unmatched = len(unmatched)
@@ -673,6 +808,17 @@ def main() -> int:
             print(f"  ... and {n_unmatched - show_n} more (use --show N to see more)")
     else:
         print("\nAll numbers in manuscript are manifest-backed. Excellent!")
+
+    if found["stale_backed"]:
+        print(f"\n{len(found['stale_backed'])} number(s) backed only by keys older than "
+              f"--fresh-since (a result that was not re-run?):")
+        for lineno, token, key in found["stale_backed"]:
+            print(f"  {lineno:>6}  {token:<12} e.g. {key}")
+    if found["moved"]:
+        print(f"\n{len(found['moved'])} number(s) equal to a previous-run result that has "
+              f"since changed (a value left behind?):")
+        for lineno, token, key in found["moved"]:
+            print(f"  {lineno:>6}  {token:<12} was {key}")
 
     if stale:
         print(f"\n{len(stale)} TYPED_OK pattern(s) match no number in the text (stale):")
@@ -718,8 +864,9 @@ def main() -> int:
     if n_fail:
         print(f"[EXIT 2] {n_fail} headline assertion failure(s).")
         return 2
-    if args.strict and n_unmatched > 0:
-        print(f"[STRICT] Exiting 1 because {n_unmatched} unmatched numbers found.")
+    if args.strict and (n_unmatched or suspects):
+        print(f"[STRICT] Exiting 1: {n_unmatched} unmatched number(s), "
+              f"{len(suspects)} suspect backing(s).")
         return 1
     return 0
 
