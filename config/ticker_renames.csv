@@ -1,0 +1,4 @@
+old_symbol,new_symbol,effective,company,evidence
+FI,FISV,2025-11-11,"Fiserv, Inc.",ticker_map.csv: FI spell ends 2025-11-10 and FISV spell resumes 2025-11-11; sp500_holdings/2025.csv lists FISV as Fiserv
+PARA,PSKY,2025-08-08,Paramount Skydance Corp.,ticker_map.csv: PARA spell ends 2025-08-07 and PSKY spell begins 2025-08-08 (Paramount Global and Skydance merger); sp500_holdings/2025.csv lists PSKY as Paramount Skydance
+MMC,MRSH,2026-01-14,"Marsh & McLennan Cos., Inc.",ticker_map.csv: MMC spell ends 2026-01-13 and MRSH spell begins 2026-01-14; sp500_holdings/2025.csv lists MRSH as Marsh & McLennan

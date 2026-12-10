@@ -156,6 +156,9 @@ def format_value(value, key: str = "") -> str:
             return f"{value:.1f}"
         if k.startswith("data.") and "corr" in last:
             return f"{value:.3f}"
+        # Annual-snapshot agreement with the daily membership (0.59).
+        if k.startswith("data.") and last.startswith("jaccard"):
+            return f"{value:.2f}"
         # Conformal coverage in percent, as the text prints it (88.4%).
         if k.startswith(("aci.", "calibration.conformal.")) and last.endswith("_pct"):
             return f"{value:.1f}"

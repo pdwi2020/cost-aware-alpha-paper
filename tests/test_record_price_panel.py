@@ -5,8 +5,8 @@ import pandas as pd
 import pytest
 
 from src.data.record_price_panel import (
-    MINUTE_SOURCE, coverage_facts, cross_source_summary, on_member_days, paired_returns,
-    source_counts, ticker_year_agreement)
+    MINUTE_SOURCE, annual_snapshot_facts, coverage_facts, cross_source_summary,
+    on_member_days, paired_returns, source_counts, ticker_year_agreement)
 
 
 def _bars(ticker, closes, start="2018-01-02"):
@@ -115,3 +115,11 @@ def test_summary_counts_identity_member_days():
     assert s["identity_member_days"] == 252
     assert s["identity_member_days_pct"] == pytest.approx(100 * 252 / 768)
     assert s["n_outlier_ticker_years"] == 1
+
+
+def test_annual_snapshot_facts_first_last_worst_year_and_lookahead():
+    avd = pd.DataFrame({"year": [2010, 2011, 2025], "jaccard": [0.6, 0.55, 0.93]})
+    lookahead = {"firms_not_members": ["APP", "COIN"], "renamed_members": {"FISV": "FI"}}
+    assert annual_snapshot_facts(avd, lookahead) == {
+        "jaccard_2010": 0.6, "jaccard_2025": 0.93, "jaccard_min": 0.55,
+        "lookahead_2025_n_firms": 2, "lookahead_2025_n_renamed": 1}

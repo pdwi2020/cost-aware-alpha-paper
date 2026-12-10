@@ -53,6 +53,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -69,6 +70,8 @@ UNIVERSE_DIR = ROOT / "results" / "universe_v3"
 COVERAGE = UNIVERSE_DIR / "coverage_by_year.csv"
 UNRECOVERABLE = UNIVERSE_DIR / "unrecoverable.csv"
 SPLITS = UNIVERSE_DIR / "splits_adjusted.csv"
+ANNUAL_VS_DAILY = UNIVERSE_DIR / "annual_vs_daily.csv"
+LOOKAHEAD_2025 = UNIVERSE_DIR / "annual_vs_daily_2025_lookahead.json"
 CROSS_SOURCE_CACHE = UNIVERSE_DIR / "minute_overlap_by_ticker_year.csv"
 SOURCE_OVERRIDES = ROOT / "config" / "price_source_overrides.csv"
 OVERRIDE_COLUMNS = ["ticker", "action", "start", "end", "n_years", "evidence"]
@@ -107,6 +110,21 @@ def coverage_facts(coverage: pd.DataFrame, first: int, last: int) -> dict[str, f
     return {
         f"coverage_{first}_pct": float(by_year.loc[first]),
         f"coverage_{last}_pct": float(by_year.loc[last]),
+    }
+
+
+def annual_snapshot_facts(annual_vs_daily: pd.DataFrame, lookahead: dict) -> dict[str, float]:
+    """Why the annual snapshots were retired: their agreement with the daily
+    membership on each January's first trading day (first and last year, and the
+    worst), and the firms the 2025 snapshot names that were not yet members."""
+    jaccard = annual_vs_daily.set_index("year")["jaccard"]
+    first, last = int(jaccard.index.min()), int(jaccard.index.max())
+    return {
+        f"jaccard_{first}": float(jaccard.loc[first]),
+        f"jaccard_{last}": float(jaccard.loc[last]),
+        "jaccard_min": float(jaccard.min()),
+        "lookahead_2025_n_firms": len(lookahead["firms_not_members"]),
+        "lookahead_2025_n_renamed": len(lookahead["renamed_members"]),
     }
 
 
@@ -312,6 +330,12 @@ def main(argv=None) -> None:
         (splits["evidence"] == "public_record").sum()) if "evidence" in splits else 0
     for name, value in facts.items():
         manifest.record(f"data.price_panel.{name}", value, stage=STAGE)
+
+    snapshot = annual_snapshot_facts(pd.read_csv(ANNUAL_VS_DAILY),
+                                     json.loads(LOOKAHEAD_2025.read_text()))
+    for name, value in snapshot.items():
+        manifest.record(f"data.annual_snapshot.{name}", value, stage=STAGE)
+    facts.update({f"annual_snapshot.{k}": v for k, v in snapshot.items()})
 
     table = cross_source_table(panel, member_days, args.refresh)
     yf_member = on_member_days(

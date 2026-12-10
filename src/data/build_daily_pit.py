@@ -72,6 +72,10 @@ PRICE_SOURCE_OVERRIDES = ROOT / "config" / "price_source_overrides.csv"
 
 RESULTS_DIR = ROOT / "results" / "universe_v3"
 SP500_HOLDINGS_DIR = ROOT / "datasets" / "sp500_holdings"
+# Members that changed symbol after the 2025 comparison day; the annual 2025
+# snapshot lists them under the new symbol.
+TICKER_RENAMES = ROOT / "config" / "ticker_renames.csv"
+LOOKAHEAD_DAY = pd.Timestamp("2025-01-02")
 
 # Raw yfinance per-ticker cache lives on X9, NOT the Mac SSD (disk budget).
 PRICE_CACHE_DIR = Path(
@@ -704,6 +708,42 @@ def _annual_membership_old(year: int) -> set[str]:
     return set(df["Ticker"].dropna().str.strip())
 
 
+def _membership_spelling(symbols: set[str]) -> set[str]:
+    """Share-class symbols as the daily membership spells them (BRK.B -> BRK-B).
+
+    The holdings files use a dot and the membership a hyphen, so without this
+    every class-share member counts as a disagreement in both directions.
+    """
+    return {s.replace(".", "-") for s in symbols}
+
+
+def load_ticker_renames(path: Path = TICKER_RENAMES) -> dict[str, str]:
+    """New symbol -> the symbol the same firm traded under before the change."""
+    if not path.exists():
+        return {}
+    df = pd.read_csv(path, dtype=str)
+    return dict(zip(df["new_symbol"].str.strip(), df["old_symbol"].str.strip()))
+
+
+def annual_lookahead(snapshot: set[str], members: set[str],
+                     renames: dict[str, str]) -> dict[str, object]:
+    """How a later annual snapshot differs from the membership on one day.
+
+    A snapshot symbol absent from the membership is either a firm that joined
+    later or a member that changed symbol after the day (``renames``, new ->
+    old); only the first is forward index information.
+    """
+    extra = snapshot - members
+    renamed = {new: renames[new] for new in sorted(extra)
+               if renames.get(new) in members}
+    return {
+        "snapshot_symbols_not_members": sorted(extra),
+        "renamed_members": renamed,
+        "firms_not_members": sorted(extra - set(renamed)),
+        "members_not_in_snapshot": sorted(members - snapshot - set(renamed.values())),
+    }
+
+
 def compute_coverage_by_year(membership: pd.DataFrame, price_panel_new: pd.DataFrame
                               ) -> pd.DataFrame:
     price_new_pairs = set(zip(price_panel_new["ticker"], price_panel_new["date"]))
@@ -803,8 +843,7 @@ def compute_unrecoverable(membership: pd.DataFrame, price_panel_new: pd.DataFram
 def compute_annual_vs_daily(membership: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for year in range(2010, 2026):
-        annual_path = SP500_HOLDINGS_DIR / f"{year}.csv"
-        annual = _annual_membership_old(year)
+        annual = _membership_spelling(_annual_membership_old(year))
         day_candidates = membership[
             (membership["date"].dt.year == year) & (membership["date"].dt.month == 1)
         ]
@@ -828,23 +867,16 @@ def compute_annual_vs_daily(membership: pd.DataFrame) -> pd.DataFrame:
         })
     df = pd.DataFrame(rows)
 
-    # Explicit 2025.csv look-ahead quantification
-    annual_2025 = _annual_membership_old(2025)
-    day_2025 = membership[
-        (membership["date"] == pd.Timestamp("2025-01-02"))
-    ]
-    daily_2025_01_02 = set(day_2025["ticker"])
-    if not daily_2025_01_02:
-        candidates = membership[membership["date"].dt.year == 2025]
-        if not candidates.empty:
-            d0 = candidates["date"].min()
-            daily_2025_01_02 = set(
-                candidates.loc[candidates["date"] == d0, "ticker"]
-            )
-    lookahead_added = sorted(annual_2025 - daily_2025_01_02)
-    lookahead_missing = sorted(daily_2025_01_02 - annual_2025)
-    df.attrs["lookahead_2025_in_2025csv_not_2025_01_02"] = lookahead_added
-    df.attrs["lookahead_2025_01_02_not_in_2025csv"] = lookahead_missing
+    # Look-ahead in the 2025 snapshot: what it names that was not a member on
+    # the first trading day of 2025.
+    members_day = set(membership.loc[membership["date"] == LOOKAHEAD_DAY, "ticker"])
+    if not members_day:
+        raise ValueError(f"no membership rows on {LOOKAHEAD_DAY.date()}")
+    df.attrs["lookahead_2025"] = {
+        "comparison_day": str(LOOKAHEAD_DAY.date()),
+        **annual_lookahead(_membership_spelling(_annual_membership_old(2025)),
+                           members_day, load_ticker_renames()),
+    }
     return df
 
 
@@ -961,12 +993,7 @@ def main(argv=None):
         avd = compute_annual_vs_daily(membership)
         avd.to_csv(RESULTS_DIR / "annual_vs_daily.csv", index=False)
         with open(RESULTS_DIR / "annual_vs_daily_2025_lookahead.json", "w") as f:
-            json.dump({
-                "in_2025csv_not_member_2025_01_02":
-                    avd.attrs.get("lookahead_2025_in_2025csv_not_2025_01_02", []),
-                "member_2025_01_02_not_in_2025csv":
-                    avd.attrs.get("lookahead_2025_01_02_not_in_2025csv", []),
-            }, f, indent=2)
+            json.dump(avd.attrs["lookahead_2025"], f, indent=2)
 
         conv = compute_price_convention_check(panel)
         conv.to_csv(RESULTS_DIR / "price_convention_check.csv", index=False)
