@@ -17,7 +17,8 @@
 #   3. compare with the archived panel: only the named tickers may change;
 #   4. re-run the cross-source check on the new panel: no identity mismatch may
 #      remain;
-#   5. rebuild the feature panel and run the universe gate.
+#   5. rebuild the Tier 1 features and targets, then the feature panel, and run
+#      the universe gate.
 
 set -euo pipefail
 cd "$HOME/ML_Paper"
@@ -111,7 +112,8 @@ print("cross-source check: no identity mismatch remains")
 EOF
 fi
 
-say "=== 5. feature panel + universe gate"
+say "=== 5. Tier 1 features + targets, feature panel, universe gate"
+python3 -u src/features/build_features.py
 python3 -u src/features/build_features_all.py
 python3 -u scripts/check_panel_universe.py
 

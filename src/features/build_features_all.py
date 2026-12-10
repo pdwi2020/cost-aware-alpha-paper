@@ -171,6 +171,29 @@ UNIVERSE_START = "2010-01-01"
 UNIVERSE_END   = "2026-09-14"
 
 
+def require_current_tier1(tier1_path: Path, panel_path: Path) -> None:
+    """Refuse a Tier 1 file built before the price panel.
+
+    Tier 1 (features and both targets) is computed from the price panel by
+    build_features.py; built from an older panel, it carries that panel's prices
+    and its (ticker, date) grid into every row here.
+    """
+    if tier1_path.stat().st_mtime < panel_path.stat().st_mtime:
+        raise SystemExit(f"{tier1_path.name} is older than {panel_path.name}: "
+                         "run src/features/build_features.py first")
+
+
+def attach_eligibility(out: pd.DataFrame, s0: pd.Series) -> pd.Series:
+    """Screen 0 eligibility for every feature row; every row must be priced."""
+    elig = s0.reindex(out.index)
+    n_unpriced = int(elig.isna().sum())
+    if n_unpriced:
+        raise SystemExit(f"{n_unpriced:,} feature rows have no price-panel row, so no "
+                         "Screen 0 eligibility; rebuild features_tier1.parquet from "
+                         "the current panel (src/features/build_features.py)")
+    return elig.astype(bool)
+
+
 def screen0_series(daily_for_screen: pd.DataFrame, universe_choice: str) -> pd.Series:
     """Screen 0 eligibility for every (ticker, date) row of the panel.
 
@@ -203,6 +226,7 @@ def main() -> pd.DataFrame:
     # 1. Load Tier 1 features
     # ------------------------------------------------------------------
     print("Loading Tier 1 features...")
+    require_current_tier1(TIER1_PATH, OHLCV_PATH)
     tier1 = pd.read_parquet(TIER1_PATH)
     tier1.index.names = ["ticker", "date"]
     tier1.index = tier1.index.set_levels(
@@ -425,7 +449,7 @@ def main() -> pd.DataFrame:
     s0_series  = screen0_series(daily_for_screen, universe_choice)
     adv_series = trailing_adv_usd(daily_for_screen)
 
-    out["s0_eligible"] = s0_series.reindex(out.index)
+    out["s0_eligible"] = attach_eligibility(out, s0_series)
     out["in_universe"] = out["s0_eligible"]
     out["adv_usd"]     = adv_series.reindex(out.index)
 
