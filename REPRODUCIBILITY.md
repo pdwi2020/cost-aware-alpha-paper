@@ -8,8 +8,9 @@ Current vintage: **spec v4.0-rineng** (`config/spec_v4.yaml`, which records the
 changes from v3): first-valid-close price reconstruction and the intercept-free
 Track A target r - beta'f. The v3 definition survives only as a comparison
 (`src/features/build_target_variant.py`). The v3 forward-window touch remains the
-only pre-committed test; every v4 evaluation of any window is exploratory and
-logged in `results/exploratory_window_log.json`.
+only pre-committed test; every v4 evaluation of a post-2021 window is
+exploratory, and each scoring of a window by `run_holdout.py` is logged in
+`results/exploratory_window_log.json`.
 
 ## Source of truth
 

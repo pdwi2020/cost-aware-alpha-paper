@@ -4,7 +4,7 @@ Code, configuration, frozen specification, research ledger and results manifest
 for the CAVAL paper (Dwivedi and Lakshmanan, under review). Every current result
 in the manuscript is generated from `results/manifest/manifest.json`, which this
 repository releases. The version that produced the revised manuscript is tagged
-`v2026.12.12`.
+`v2026.12.13`.
 
 The manuscript itself is not in this repository.
 
@@ -25,7 +25,7 @@ Two targets are tested separately and never merged: **Track A**, the five-day
 return net of FF5+UMD factor exposure (intercept-free, betas estimated out of
 window), and **Track B**, the raw five-day return.
 
-## Results at `v2026.12.12`
+## Results at `v2026.12.13`
 
 Daily point-in-time S&P 500, 2010-2026; in-sample window 2013-2021; weekly
 rebalancing, $100M, base costs. The verdict is negative.
@@ -53,9 +53,13 @@ which treated that window as a holdout. The test window is under `forward`.
 - `results/manifest/manifest.json`: every reported number, with stage, timestamp
   and specification hash.
 - `results/search_ledger.csv`: the research ledger of every hypothesis family and configuration tried.
-- `results/exploratory_window_log.json`: the append-only log of every evaluation
-  of the revised (spec v4) model on any window, the test window included; none
-  is confirmatory.
+- `results/exploratory_window_log.json`: the append-only log of every scoring of
+  a post-2021 window (2022-2024, 2025 and the test window) by
+  `src/backtest/run_holdout.py` under spec v4; none is confirmatory. Other
+  stages that run v4 books on post-2021 dates (the ablation, the walk-forward
+  strategy study) are exploratory too but are not logged there. The header of
+  `config/spec_v4.yaml` says every v4 evaluation is; that file is left as it is
+  because the latest log entries record its hash.
 - `results/forward_touch_log.json`: the append-only log of test-window scorings.
   It records two touches of the same window under the same specification: the
   first was void (four features were undefined in its panel), and the second,
@@ -137,7 +141,7 @@ archive/       superseded working notes of earlier versions (see archive/README.
   title  = {{CAVAL}: A Cost-Aware Validation System for Tradable-Alpha
             Discovery with False Discovery Rate Control},
   year   = {2026},
-  note   = {Manuscript under review. Code: https://github.com/pdwi2020/cost-aware-alpha-paper, tag v2026.12.12}
+  note   = {Manuscript under review. Code: https://github.com/pdwi2020/cost-aware-alpha-paper, tag v2026.12.13}
 }
 ```
 

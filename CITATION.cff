@@ -17,7 +17,7 @@ authors:
     email: lramanathan@vit.ac.in
     orcid: 'https://orcid.org/0000-0002-1532-5495'
 repository-code: 'https://github.com/pdwi2020/cost-aware-alpha-paper'
-version: v2026.12.12
+version: v2026.12.13
 date-released: '2026-12-10'
 abstract: >-
   CAVAL admits a long-short equity signal only if it clears a data-

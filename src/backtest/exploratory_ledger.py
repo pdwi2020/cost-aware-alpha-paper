@@ -3,9 +3,11 @@
 Only the v3 forward-window result is a pre-committed test; it lives in
 ``results/forward_touch_log.json`` and goes through ``run_forward_holdout.py``.
 Every later evaluation of a re-built model on any window, the forward window
-included, is exploratory and non-confirmatory. Those evaluations run through
-``run_holdout.py`` and are disclosed here instead, so the touch log keeps
-meaning "scorings under the pre-committed specification".
+included, is exploratory and non-confirmatory. The window scorings made by
+``run_holdout.py`` are disclosed here instead, so the touch log keeps meaning
+"scorings under the pre-committed specification". Other stages that run books
+on post-2021 dates (the ablation, the walk-forward strategy study) are
+exploratory as well but do not write to this ledger.
 
 Each entry records the window, the spec version and spec blob hash in force,
 the UTC timestamp and the reason. Entries are only ever appended.
