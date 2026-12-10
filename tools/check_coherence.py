@@ -80,16 +80,18 @@ NON_QUANTITY_RE = re.compile(
 )
 
 # Numbers typed into the text on purpose, so not results to take from the
-# manifest: (pattern the line must contain, tokens it covers or None for every
-# token on the line, reason). Keep each pattern specific to its sentence: an
-# entry that no longer matches any line is reported as stale.
-TYPED_OK: list[tuple[str, set[str] | None, str]] = [
+# manifest, per file (keyed by the .tex stem): (pattern the line must contain,
+# tokens it covers or None for every token on the line, reason). Keep each
+# pattern specific to its sentence: an entry that no longer matches any line is
+# reported as stale.
+TypedOk = list[tuple[str, "set[str] | None", str]]
+TYPED_OK_MAIN: TypedOk = [
     # identifiers
     (r"Vellore~632014", {"632014"}, "postal code"),
     (r"fja05680", None, "name of the membership repository"),
     # design parameters fixed by the specification
     (r"\$?60\$?[- ~]configuration|spans 60 configurations", {"60"},
-     "size of the cost grid (5 half-spreads x 4 impact x 3 borrow)"),
+     "size of the cost grid (5 half-spreads x 4 impact x 3 rebalancing frequencies)"),
     (r"2m=60|family of 60 hypotheses|\$60\$ feature-track", {"60"},
      "feature x regime family: 2 regimes x 30 features"),
     (r"\$?80\\%\$? power|and 80\\% at \$\\TafdrPower", {"80"},
@@ -134,11 +136,26 @@ TYPED_OK: list[tuple[str, set[str] | None, str]] = [
     (r"70\.5~bps", {"70.5"}, "post-market basis error of the first forward run"),
     (r"full-universe~\$-0\.58\$", {"-0.58"}, "full-universe result of an earlier version"),
 ]
+TYPED_OK_SUPPLEMENTARY: TypedOk = [
+    (r"cov\}-90\\%", {"90", "-90"}, "nominal conformal coverage"),
+    (r"2m ?= ?60|family of 60 hypotheses", {"60"},
+     "feature x regime family: 2 regimes x 30 features"),
+    (r"60-configuration sweep", {"60"},
+     "size of the cost grid (5 half-spreads x 4 impact x 3 rebalancing frequencies)"),
+    (r"C_\{t-63\}|63-day", {"63", "-63"}, "feature horizon"),
+    (r"200~rounds", {"200"}, "boosting rounds"),
+    (r"num\\_leaves", {"63"}, "LightGBM grid"),
+    (r"10 known-null Gaussian features, 200 simulations|CAK procedure 200 times"
+     r"|in all 200 runs", {"10", "200", "0.08"},
+     "abandoned knockoff (CAK) extension, reported as history"),
+]
+TYPED_OK: dict[str, TypedOk] = {"main": TYPED_OK_MAIN,
+                                "supplementary": TYPED_OK_SUPPLEMENTARY}
 
 
-def typed_ok_reason(line: str, token: str) -> str | None:
-    """The TYPED_OK reason covering ``token`` on ``line``, if any."""
-    for pattern, tokens, reason in TYPED_OK:
+def typed_ok_reason(line: str, token: str, entries: TypedOk = TYPED_OK_MAIN) -> str | None:
+    """The reason in ``entries`` covering ``token`` on ``line``, if any."""
+    for pattern, tokens, reason in entries:
         if (tokens is None or token in tokens) and re.search(pattern, line):
             return reason
     return None
@@ -594,19 +611,20 @@ def main() -> int:
     typed_ok: list[tuple[int, str]] = []
     unmatched: list[tuple[int, str]] = []
     used_patterns: set[str] = set()
+    entries = TYPED_OK.get(args.tex.stem, [])
 
     for lineno, token, norm, line in tex_numbers:
         if norm in manifest_values:
             matched.append((lineno, token))
             continue
-        reason = typed_ok_reason(line, token)
+        reason = typed_ok_reason(line, token, entries)
         if reason is None:
             unmatched.append((lineno, token))
             continue
         typed_ok.append((lineno, token))
-        used_patterns.update(p for p, toks, _ in TYPED_OK
+        used_patterns.update(p for p, toks, _ in entries
                              if (toks is None or token in toks) and re.search(p, line))
-    stale = [p for p, _, _ in TYPED_OK if p not in used_patterns]
+    stale = [p for p, _, _ in entries if p not in used_patterns]
 
     n_matched = len(matched)
     n_unmatched = len(unmatched)

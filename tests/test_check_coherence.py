@@ -38,3 +38,10 @@ def test_typed_ok_covers_only_its_tokens_in_its_sentence():
     assert cc.typed_ok_reason(r"power at the 80th draw is 0.81", "80") is None
     assert cc.typed_ok_reason(r"Vellore~632014, India", "632014") == "postal code"
     assert cc.typed_ok_reason(r"Vellore~632014, India", "7") is None
+
+
+def test_typed_ok_is_per_file():
+    from tools import check_coherence as cc
+    line = r"trailing 63-day volatility"
+    assert cc.typed_ok_reason(line, "63", cc.TYPED_OK["supplementary"])
+    assert cc.typed_ok_reason("Vellore~632014", "632014", cc.TYPED_OK["supplementary"]) is None
