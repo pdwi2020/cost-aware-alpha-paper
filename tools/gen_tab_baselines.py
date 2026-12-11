@@ -81,13 +81,13 @@ def main() -> None:
          Track~A targets market-neutrality, so the comparison reflects
          different risk profiles.
          $\\ddagger$~Na\\"{{i}}ve ML is a RandomForest and an XGBoost model trained on
-         all 30~features, plus the Screen~0 eligibility flag and the VIX level,
-         with neither FDR selection nor SHAP weighting, under identical costs
-         and Screen~0. Each is fitted once on 2010--2021, so the in-sample
-         window lies inside its training period. They are reported separately
-         because averaging them hides the in-sample to out-of-sample collapse
-         that is the point of the comparison; the stage records Sharpes only,
-         so their drag is not broken out.
+         all 30~features, with neither FDR selection nor SHAP weighting,
+         under identical costs and Screen~0. Each is fitted once on
+         2010--2021, so the in-sample window lies inside its training period.
+         They are reported separately because averaging them hides the
+         in-sample to out-of-sample collapse that is the point of the
+         comparison; the stage records Sharpes only, so their drag is not
+         broken out.
          Drag $=$ annualised total cost in bps~yr$^{{-1}}$.}}
 \\label{{tab:baselines}}
 \\begin{{adjustbox}}{{max width=\\textwidth}}

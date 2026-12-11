@@ -8,12 +8,10 @@ models are reported separately, not averaged.
 
 WHAT THE STAGE DOES
 -------------------
-  - Inputs: every non-target column of features_all.parquet
-    (get_all_feature_cols). With the lean loader that is the 30 specified
-    features plus `s0_eligible` and `regime_vix` (the VIX level), so 32
-    columns. The paper discloses this; restricting the inputs to
-    feature_spec.feature_columns would change the reported Sharpe ratios and
-    needs a re-run of this stage.
+  - Inputs: the 30 specified features (feature_spec.feature_columns). The
+    panel also carries the Screen 0 eligibility flag (`s0_eligible`) and the
+    VIX level (`regime_vix`); neither is a model input. The flag is used only
+    by the Screen 0 position rule.
   - Training: one fit per model and track on 2010-2021, on at most 300,000
     sampled rows (the model_suite.py convention). There is no walk-forward.
   - Evaluation: the 2013-2021 in-sample window, which lies inside the training
@@ -39,6 +37,7 @@ Run:
     python3 -u src/baselines/run_ml_baseline.py
 """
 
+import hashlib
 import sys
 import time
 import warnings
@@ -90,9 +89,8 @@ REBAL_FREQ    = 5      # weekly, same as holdout/baselines
 VOL_WINDOW    = 21
 SEED          = 42
 
-# Walk-forward: IS folds 2013-2021 (warmup through 2012, test through 2021)
-# Then single OOS application on 2022-2024 using model trained on all IS data
-WF_WARMUP_END_YEAR = 2012
+# Each model is fitted once on 2010 to the end of this year, then applied to
+# the in-sample evaluation window and the 2022-2024 exploratory window.
 WF_TEST_END_YEAR   = 2021
 
 TRACKS = {
@@ -109,10 +107,12 @@ def log(msg: str) -> None:
 # Feature matrix helpers
 # ---------------------------------------------------------------------------
 
-def get_all_feature_cols(feat_df: pd.DataFrame) -> list[str]:
-    """Return all predictive feature columns (exclude target columns)."""
-    exclude = {"target_track_a", "target_track_b"}
-    return [c for c in feat_df.columns if c not in exclude]
+def model_input_cols(feat_df: pd.DataFrame) -> list[str]:
+    """The model inputs: the specified features present in the panel, in spec order.
+
+    Targets, the Screen 0 eligibility flag and the VIX level are excluded.
+    """
+    return _feature_columns(feat_df)
 
 
 def preprocess_fold(
@@ -207,7 +207,7 @@ def build_xgb(seed: int = SEED):
 
 
 # ---------------------------------------------------------------------------
-# Walk-forward signal generation
+# Signal generation (one fit per model and track)
 # ---------------------------------------------------------------------------
 
 def build_signals(
@@ -306,22 +306,6 @@ def build_signals(
     return oos_signals, is_signals
 
 
-# Keep old name as alias for backward compatibility (not called internally)
-def build_oos_signals(
-    feat_df: pd.DataFrame,
-    target_col: str,
-    feature_cols: list[str],
-    oos_start: str,
-    oos_end: str,
-) -> dict[str, pd.DataFrame]:
-    """Backward-compat wrapper — returns only OOS signals."""
-    oos_sigs, _ = build_signals(
-        feat_df, target_col, feature_cols,
-        oos_start, oos_end, IS_EVAL_START, IS_EVAL_END,
-    )
-    return oos_sigs
-
-
 # ---------------------------------------------------------------------------
 # Returns + vol + ADV helpers (matching run_baselines.py convention)
 # ---------------------------------------------------------------------------
@@ -384,7 +368,7 @@ def build_returns_vol_adv(ohlcv: pd.DataFrame, tickers: list, start: str, end: s
 def _signals_checkpointed(ckpt, track, feat_df, target_col, feature_cols):
     """``build_signals`` for one track, reusing the saved result after an interruption.
 
-    The fit is about half an hour per track. Both random draws (training
+    The fit takes a minute or two per track. Both random draws (training
     subsample, model seeds) are seeded from SEED inside ``build_signals``, so the
     saved and the recomputed signals are identical.
     """
@@ -409,7 +393,7 @@ def main() -> None:
     log("=" * 65)
     log("  Naive ML baseline: RF and " + _XGB_LABEL + ", reported separately")
     log("  No FDR/SHAP/TA-FDR/Knockoff filtering")
-    log("  ALL features, same cost model + OOS as paper")
+    log("  All specified features, same cost model + OOS as paper")
     log("=" * 65)
     if not _XGB_AVAILABLE:
         log("  [NOTE] xgboost not importable — using sklearn GradientBoostingRegressor (GBRT)")
@@ -439,8 +423,8 @@ def main() -> None:
     log("Loading daily_ohlcv.parquet …")
     ohlcv = pd.read_parquet(OHLCV_PATH)
 
-    feature_cols = get_all_feature_cols(feat_df)
-    log(f"\n  Full feature set: {len(feature_cols)} columns")
+    feature_cols = model_input_cols(feat_df)
+    log(f"\n  Model inputs: {len(feature_cols)} specified features")
     log(f"  Features: {feature_cols}")
 
     log(f"\n  IS training window : {TRAIN_START} → {WF_TEST_END_YEAR}-12-31")
@@ -455,7 +439,10 @@ def main() -> None:
 
     all_return_records = []
     all_metric_records = []
-    ckpt = Checkpoints(CHECKPOINT_ROOT / "ml_baseline", stamp_of(FEAT_PATH))
+    # The input list is part of the stamp, so fits on another column set are not reused.
+    inputs_tag = hashlib.sha256(",".join(feature_cols).encode()).hexdigest()[:12]
+    ckpt = Checkpoints(CHECKPOINT_ROOT / "ml_baseline",
+                       f"{stamp_of(FEAT_PATH)}|inputs={inputs_tag}")
 
     def _evaluate_window(
         track: str,

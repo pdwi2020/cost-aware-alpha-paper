@@ -148,7 +148,7 @@ The FDR discovery counts (Track A BH / BHY 7 / 5, Track B 4 / 0) are pinned in
 ## Verification gates
 
 ```bash
-pytest -q                                   # 504 tests
+pytest -q                                   # 506 tests
 python3 tools/check_coherence.py --strict --tex path/to/main.tex   # manuscript == manifest
 cd formal && lake build                     # Lean, 16 theorems, sorry-free
 ```
